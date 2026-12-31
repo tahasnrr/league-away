@@ -5,6 +5,14 @@ import WebKit
 
 let port = 8777
 
+/// Ev ağı ve VPN (100.64/10, ör. Tailscale) adresleri. Sahte bir QR telefonu internetteki bir sunucuya götüremesin.
+func isPrivateIP(_ hostPort: String) -> Bool {
+    let ip = hostPort.split(separator: ":").first.map(String.init) ?? hostPort
+    let o = ip.split(separator: ".").compactMap { Int($0) }
+    guard o.count == 4, o.allSatisfy({ (0...255).contains($0) }) else { return false }
+    return o[0] == 10 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && (16...31).contains(o[1])) || (o[0] == 100 && (64...127).contains(o[1]))
+}
+
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -149,7 +157,7 @@ final class MainController: UIViewController, WKScriptMessageHandler, WKNavigati
             var hosts: [String] = []
             if !manual.isEmpty {
                 let h = manual.contains(":") ? manual : "\(manual):\(port)"
-                if h.allSatisfy({ "0123456789.:".contains($0) }), await isPc(h, 3) { hosts = [h] }
+                if h.allSatisfy({ "0123456789.:".contains($0) }), isPrivateIP(h), await isPc(h, 3) { hosts = [h] }
             } else {
                 // İlk seferde iOS "yerel ağ" izni sorar; kullanıcı yanıtlayana kadar birkaç kez dene.
                 for _ in 0..<5 where hosts.isEmpty && !Task.isCancelled {
@@ -294,7 +302,8 @@ final class QrScanner: UIViewController, AVCaptureMetadataOutputObjectsDelegate 
     /// Bilgisayardaki QR: http://adres:port/#anahtar
     static func parse(_ link: String) -> (String, String)? {
         guard link.range(of: #"^http://\d{1,3}(\.\d{1,3}){3}:\d{2,5}/#[0-9a-zA-Z]{8,64}$"#, options: .regularExpression) != nil,
-              let u = URLComponents(string: link), let h = u.host, let p = u.port, let t = u.fragment else { return nil }
+              let u = URLComponents(string: link), let h = u.host, let p = u.port, let t = u.fragment,
+              isPrivateIP(h) else { return nil }
         return ("\(h):\(p)", t)
     }
 }

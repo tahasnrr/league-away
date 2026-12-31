@@ -57,7 +57,12 @@ static class Program
 
         app.Use(async (c, next) =>
         {
-            c.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:; frame-ancestors 'none'";
+            // Telefon her zaman IP ile bağlanır. Alan adıyla gelen istek, adını bu bilgisayara çeviren bir sitedir (DNS rebinding).
+            var host = c.Request.Host.Host;
+            if (host.Length > 0 && host != "localhost" && !System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _)) { c.Response.StatusCode = 403; return; }
+            // Eski Safari sürümleri 'self' içine ws adresini katmıyor; o yüzden yalnızca kendi adresimiz ayrıca yazılı.
+            var self = c.Request.Host.Port is { } at ? $"{host}:{at}" : host;
+            c.Response.Headers.ContentSecurityPolicy = $"default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://{self}; frame-ancestors 'none'";
             c.Response.Headers["Referrer-Policy"] = "no-referrer";
             c.Response.Headers.XContentTypeOptions = "nosniff";
             // Başka bir sitenin telefon tarayıcısı üzerinden komut göndermesini engelle.

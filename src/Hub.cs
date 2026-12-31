@@ -27,7 +27,10 @@ public sealed partial class Hub(Store store)
     sealed class Phone(WebSocket ws)
     {
         public readonly WebSocket Ws = ws;
-        public readonly SemaphoreSlim Gate = new(1, 1);
+        public readonly SemaphoreSlim Gate = new(1, 1); // sokete tek seferde tek gönderim (yayın + pong)
+        public readonly object Lock = new();            // yalnızca aşağıdaki iki alan için
+        public byte[]? Next;                            // telefona gidecek en son durum (eskiler atlanır)
+        public bool Sending;                            // bu telefon için bir gönderici çalışıyor mu
     }
 
     public void Wake() { try { _wake.Release(); } catch (SemaphoreFullException) { } }
@@ -119,7 +122,7 @@ public sealed partial class Hub(Store store)
         _static = data;
         _staticFresh = true;
         store.Write("static.json", data);
-        await Broadcast("""{"type":"static"}""");
+        await SendAll("""{"type":"static"}""");
     }
 
     static JsonArray Pick(IEnumerable<JsonNode?> items, params string[] keys) =>
@@ -535,23 +538,49 @@ public sealed partial class Hub(Store store)
 
     // ---------- telefona yayın ----------
 
-    async Task Publish(string state)
+    Task Publish(string state)
     {
-        if (state == _state) return;
+        if (state == _state) return Task.CompletedTask;
         Volatile.Write(ref _state, state);
         SetAlert(state);
-        await Broadcast(state);
+        Broadcast(state); // telefona gönderim izleme döngüsünü bekletmez
+        return Task.CompletedTask;
     }
 
-    async Task Broadcast(string text)
+    // Her telefona kendi sıralı göndericisi: döngü hiç beklemez, uyuyan bir telefon diğerlerini geciktirmez,
+    // ve geri kalan telefon ara durumları atlayıp doğrudan en güncel duruma geçer.
+    void Broadcast(string text)
+    {
+        var data = Encoding.UTF8.GetBytes(text);
+        foreach (var (id, p) in _phones)
+        {
+            bool start;
+            lock (p.Lock) { p.Next = data; start = !p.Sending && (p.Sending = true); }
+            if (start) _ = Pump(id, p);
+        }
+    }
+
+    // Nadir ama her telefona ulaşması gereken mesaj (ör. durağan veri değişti): birleştirilmez.
+    async Task SendAll(string text)
     {
         var data = Encoding.UTF8.GetBytes(text);
         await Task.WhenAll(_phones.Select(kv => SendTo(kv.Key, kv.Value, data)));
     }
 
+    async Task Pump(Guid id, Phone p)
+    {
+        while (true)
+        {
+            byte[]? data;
+            lock (p.Lock) { data = p.Next; p.Next = null; if (data is null) { p.Sending = false; return; } }
+            await SendTo(id, p, data);
+            if (!_phones.ContainsKey(id)) { lock (p.Lock) p.Sending = false; return; } // gönderim başarısız, telefon düştü
+        }
+    }
+
     async Task SendTo(Guid id, Phone p, byte[] data)
     {
-        // Uyuyan bir telefon diğerlerini ve döngüyü bekletmesin.
+        // Yanıt vermeyen telefon 3 sn sonra bırakılır.
         using var cts = new CancellationTokenSource(3000);
         try
         {

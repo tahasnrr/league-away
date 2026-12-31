@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -14,20 +15,26 @@ public sealed class Store
     public bool AutoAccept { get; private set; }
     JsonArray _presets = new();
     readonly SemaphoreSlim _codeGate = new(1, 1);
-    int _wrong;
+    const int MaxPresets = 1000;
+    int _wrong, _tries;      // _tries: son doğru koddan bu yana toplam yanlış
+    long _closedUntil;       // bu ana kadar kod kabul edilmez
     /// <summary>Telefona girilen 6 haneli geçici kod. Karşılığında uzun ve kalıcı anahtar verilir.</summary>
     public string Code { get; private set; } = MakeCode();
 
     static string MakeCode() => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-    /// <summary>Denemeler sıraya girer, yanlışta bekletir ve 5 yanlışta kod değişir; kaba kuvvetle bulunamasın.</summary>
+    /// <summary>Denemeler sıraya girer, yanlışta bekletir ve 5 yanlışta kod değişir, 50 yanlışta kodla eşleşme
+    /// 10 dakika kapanır; kaba kuvvetle bulunamasın. QR ve eşleşmiş telefonlar etkilenmez.</summary>
     public async Task<bool> TryCode(string? code)
     {
         await _codeGate.WaitAsync();
         try
         {
-            if (code == Code) { _wrong = 0; return true; }
+            if (Environment.TickCount64 < _closedUntil) { await Task.Delay(700); return false; }
+            if (code is { } c && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c), Encoding.UTF8.GetBytes(Code)))
+            { _wrong = 0; _tries = 0; return true; }
             if (++_wrong >= 5) { _wrong = 0; Code = MakeCode(); }
+            if (++_tries >= 50) { _tries = 0; _closedUntil = Environment.TickCount64 + 10 * 60_000; }
             await Task.Delay(700);
             return false;
         }
@@ -62,6 +69,7 @@ public sealed class Store
     {
         Code = MakeCode();
         Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        _wrong = _tries = 0; _closedUntil = 0; // yenilenince hemen kullanılabilsin
         Save();
     }
 
@@ -75,13 +83,20 @@ public sealed class Store
     {
         lock (_gate)
         {
-            var id = preset["id"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(id)) preset["id"] = id = Guid.NewGuid().ToString("N")[..10];
+            string? id = preset["id"] is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+            if (string.IsNullOrEmpty(id) || !IsPresetId(id) && !Has(id)) preset["id"] = id = Guid.NewGuid().ToString("N")[..10];
+            // Dosya sınırsız büyümesin; var olan bir kaydı güncellemek her zaman serbest, eskiler silinmez.
+            if (_presets.Count >= MaxPresets && !Has(id)) throw new LcuException(409, "Rün kaydı sınırı doldu, önce birini sil.");
             RemoveLocked(id);
             _presets.Add(preset.DeepClone());
             Write("presets.json", _presets);
         }
     }
+
+    bool Has(string id) => _presets.Any(p => p?["id"]?.GetValue<string>() == id);
+
+    // Telefondan gelen yeni kimlik yalnızca bizim ürettiğimiz biçimde olabilir.
+    static bool IsPresetId(string id) => id.Length is > 0 and <= 32 && id.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 
     public void DeletePreset(string id)
     {

@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
             web.post(() -> ((ViewGroup) old.getParent()).removeView(old));
             if ("".equals(text)) event("nocamera", false);
             Matcher m = text == null ? null : LINK.matcher(text);
-            if (m == null || !m.matches()) return;
+            if (m == null || !m.matches() || !isPrivate(m.group(1))) return;
             buzz(false);
             prefs.edit().putString("host", m.group(1)).putString("token", m.group(2)).apply();
             resume();
@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
         event("searching", false);
         worker.execute(() -> {
             List<String> hosts = new ArrayList<>();
-            if (!manual.isEmpty()) { String h = manual.contains(":") ? manual : manual + ":" + PORT; if (h.matches("[0-9.]+:\\d+") && isPc(h, 3000)) hosts.add(h); }
+            if (!manual.isEmpty()) { String h = manual.contains(":") ? manual : manual + ":" + PORT; if (h.matches("[0-9.]+:\\d+") && isPrivate(h) && isPc(h, 3000)) hosts.add(h); }
             else for (int round = 0; round < 3 && hosts.isEmpty() && id == job; round++) hosts.addAll(search());
             boolean wrong = false;
             for (String h : hosts) {
@@ -194,6 +194,18 @@ public class MainActivity extends Activity {
     void finish(int id, String state) { runOnUiThread(() -> { if (id == job) event(state, false); }); }
 
     // ---------- ağ ----------
+
+    /** Ev ağı ve VPN (100.64/10, ör. Tailscale) adresleri. Sahte bir QR telefonu internetteki bir sunucuya götüremesin. */
+    static boolean isPrivate(String hostPort) {
+        String ip = hostPort.contains(":") ? hostPort.substring(0, hostPort.indexOf(':')) : hostPort;
+        String[] o = ip.split("\\.");
+        if (o.length != 4) return false;
+        try {
+            for (String x : o) { int n = Integer.parseInt(x); if (n < 0 || n > 255) return false; }
+            int a = Integer.parseInt(o[0]), b = Integer.parseInt(o[1]);
+            return a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 100 && b >= 64 && b <= 127);
+        } catch (NumberFormatException e) { return false; }
+    }
 
     static class Reply { int code; String text = ""; }
 
