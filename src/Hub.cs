@@ -219,9 +219,12 @@ public sealed partial class Hub(Store store)
         throw new LcuException(409, "LoL botu çıkarmadı.");
     }
 
+    Dictionary<string, JsonObject>? _mates; // lobideki arkadaşların adı ve resmi; şampiyon seçiminde onları ayırt etmek için
+
     async Task<JsonArray> Party(Lcu lcu, JsonNode lobby)
     {
         var my = S(lobby["localMember"], "puuid");
+        var mates = new Dictionary<string, JsonObject>();
         var list = new List<JsonObject>();
         foreach (var m in lobby["members"] as JsonArray ?? [])
         {
@@ -232,7 +235,9 @@ public sealed partial class Hub(Store store)
             p["first"] = S(m, "firstPositionPreference");
             p["second"] = S(m, "secondPositionPreference");
             list.Add(p);
+            if (S(m, "puuid") is { Length: > 0 } id && !B(p, "me") && S(p, "name").Length > 0) mates[id] = new JsonObject { ["name"] = S(p, "name"), ["icon"] = I(p, "icon") };
         }
+        _mates = mates;
         return new JsonArray(list.OrderByDescending(p => B(p, "me")).ToArray<JsonNode?>());
     }
 
@@ -427,7 +432,9 @@ public sealed partial class Hub(Store store)
         var (action, mode) = MyTurn(s);
         var turns = Actions(s).Where(a => B(a, "isInProgress") && S(a, "type") == "pick").Select(a => I(a, "actorCellId")).ToHashSet();
 
-        // Takım arkadaşlarının adını özellikle göndermiyoruz: dereceli seçimde Riot isimleri gizliyor.
+        // Yalnızca birlikte lobi kurduğun arkadaşların adı gider; yabancılarınkini göndermiyoruz, dereceli seçimde Riot gizliyor.
+        if (_mates is null) { _mates = []; if (await lcu.TryGet("/lol-lobby/v2/lobby") is { } lobby) await Party(lcu, lobby); } // program seçim sırasında açıldıysa
+        JsonObject? Friend(JsonNode? p) => _mates.TryGetValue(S(p, "puuid"), out var f) ? (JsonObject)f.DeepClone() : null;
         var groups = (s["actions"] as JsonArray ?? []).OfType<JsonArray>().Select(g => g.OfType<JsonNode>().Where(a => S(a, "type") == "pick").ToList()).Where(g => g.Count > 0).ToList();
         var picks = groups.SelectMany(g => g).ToList();
         // Herkes aynı anda seçiyorsa sıra diye bir şey yok.
@@ -444,6 +451,7 @@ public sealed partial class Hub(Store store)
             ["champion"] = I(p, "championId"),
             ["intent"] = I(p, "championPickIntent"),
             ["position"] = S(p, "assignedPosition"),
+            ["friend"] = key == "myTeam" && I(p, "cellId") != cell ? Friend(p) : null,
             ["cell"] = I(p, "cellId"),
             ["order"] = Order(I(p, "cellId"), key == "myTeam"),
             ["done"] = Done(I(p, "cellId")),

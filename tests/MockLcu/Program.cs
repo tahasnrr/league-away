@@ -65,7 +65,7 @@ JsonObject Session(string ph)
     JsonNode Act(int id, int cell, string type, int champ, bool done, bool prog) => new JsonObject { ["id"] = id, ["actorCellId"] = cell, ["type"] = type, ["championId"] = champ, ["completed"] = done, ["isInProgress"] = prog, ["isAllyAction"] = cell < 5 };
     JsonNode P(int cell) => Act(10 + cell, cell, "pick", 0, false, false);
     JsonNode Sw(int id, int cell, string st) => new JsonObject { ["id"] = id, ["cellId"] = cell, ["state"] = st };
-    JsonNode Pl(int cell, int intent, string pos) => new JsonObject { ["cellId"] = cell, ["championId"] = 0, ["championPickIntent"] = intent, ["assignedPosition"] = pos, ["selectedSkinId"] = 0, ["spell1Id"] = 14, ["spell2Id"] = 4, ["gameName"] = "GIZLI-ISIM" };
+    JsonNode Pl(int cell, int intent, string pos) => new JsonObject { ["cellId"] = cell, ["championId"] = 0, ["championPickIntent"] = intent, ["assignedPosition"] = pos, ["selectedSkinId"] = 0, ["spell1Id"] = 14, ["spell2Id"] = 4, ["gameName"] = "GIZLI-ISIM", ["puuid"] = cell switch { 0 => "p1", 2 => "p0", 3 => "p2", 4 => "p3", _ => "" } };
     return new JsonObject
     {
         ["queueId"] = 420, ["localPlayerCellId"] = 2, ["benchEnabled"] = false, ["benchChampions"] = new JsonArray(), ["allowRerolling"] = false, ["rerollsRemaining"] = 0,

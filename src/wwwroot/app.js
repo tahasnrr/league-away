@@ -109,7 +109,7 @@ addEventListener('hashchange', connect);
 function transition(old) {
   const was = old.phase === 'ChampSelect' ? old.cs : null, now = cs();
   if (S.phase === 'ReadyCheck' && old.phase !== 'ReadyCheck') { tab = 'play'; closeSheet(); buzz([300, 120, 300, 120, 300]); }
-  if (now && !was) { board = false; closeSheet(); tab = 'champs'; $('q').value = ''; picked = 0; spellOpen = -1; }
+  if (now && !was) { board = finding = false; closeSheet(); tab = 'champs'; $('q').value = ''; picked = 0; spellOpen = -1; }
   if (!S.lobby) roleSlot = 'first';
   if (inChat() ? ['ReadyCheck', 'ChampSelect', 'Reconnect'].includes(S.phase) || view === 'lobby' && !S.lobby?.chat : S.lobby || !['None', 'GameStart', 'InProgress', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame'].includes(S.phase)) view = '';
   const word = S.lobby?.chat?.at(-1); if (word && !word.mine && view !== 'lobby' && old.lobby?.chat && word.id !== old.lobby.chat.at(-1)?.id) buzz([120]);
@@ -121,8 +121,8 @@ function transition(old) {
   if (picked && now?.selected === picked) picked = 0; // LoL aldı; bundan sonra bilgisayardaki değişiklik de görünsün
   if (!now) { picked = 0; pickedMode = ''; if (was) { draft = null; dirty = false; } return; }
   if (now.mode !== pickedMode) {
-    picked = 0; pickedMode = now.mode; board = false;
-    if (now.mode === 'ban' || now.mode === 'pick') { buzz([200, 100, 200]); tab = 'champs'; $('q').value = ''; document.querySelector('.reveal')?.remove(); }
+    picked = 0; pickedMode = now.mode; board = locking = false;
+    if (now.mode === 'ban' || now.mode === 'pick') { buzz([200, 100, 200]); tab = 'champs'; $('q').value = ''; finding = false; document.querySelector('.reveal')?.remove(); }
   }
   if (was) reveals(was, now);
   if (incoming(now) && !incoming(was)) buzz([200, 100, 200]);
@@ -150,7 +150,9 @@ async function lockIn(c) {
   const id = choice(c), ban = c.mode === 'ban';
   locking = true; render();
   const r = await act('lock', { id, mode: c.mode });
-  locking = false; render();
+  if (r.error !== undefined) locking = false; // olduysa tik, sıra değişip kaybolana dek yeşil kalır
+  else setTimeout(() => { if (locking) { locking = false; render(); } }, 1500);
+  render();
   if (ban && r.error === undefined) lockFx(id, true);
 }
 // Kısa seçim animasyonu: şampiyon bandı açılır, yukarıdaki başlığa doğru süzülür. Dokunmayı engellemez.
@@ -190,7 +192,7 @@ function nextReveal() {
 // ---------- sıra ve rol değiştirme ----------
 const swapsOf = c => (c?.myTeam || []).filter(p => !p.me).flatMap(p => [['order', p.swapOrder], ['role', p.swapRole], ['champ', p.swapChamp]].filter(x => x[1]).map(([kind, w]) => ({ p, kind, ...w })));
 const incoming = c => swapsOf(c).find(w => w.state === 'RECEIVED');
-const mate = p => esc(by.champ[p.champion || p.intent]?.name || POS[p.position.toUpperCase()] || 'Takım arkadaşın');
+const mate = p => esc(p.friend?.name || by.champ[p.champion || p.intent]?.name || POS[p.position.toUpperCase()] || 'Takım arkadaşın');
 function renderAsk(c) {
   const w = incoming(c) || swapsOf(c).find(x => x.state === 'SENT');
   if (!w) return put($('ask'), '');
@@ -270,20 +272,21 @@ function render() {
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
   const shown = usable ? tab : 'play', at = tabs.findIndex(t => t[0] === shown);
   $('head').hidden = usable && gaming && !view;
-  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${n}</button>`).join('') + `<i style="width:${100 / tabs.length}%;transform:translateX(${at * 100}%)"></i>`);
+  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" data-k="${k}" class="${k === tab ? 'on' : ''}" aria-label="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg></button>`).join('') + `<i style="transform:translate3d(${at * 100}%,0,0)"></i>`);
   for (const k of ['play', 'champs', 'runes', 'skins']) $(k).hidden = k !== shown;
   const inPlay = usable && shown === 'play' && S.connected, game = inPlay && gaming && !view;
   $('bg').className = game ? 'game' : '';
-  backdrop(game && S.game?.champion ? (S.game.art ? img(S.game.art) : splash(S.game.champion)) : inPlay && !view && S.lobby && ['Lobby', 'Matchmaking', 'ReadyCheck'].includes(S.phase) ? img(`${GM}${PARTY[mapOf(D?.queues.find(q => q.id === S.lobby.queueId)).id]}/img/parties-background.jpg`) : '');
+  backdrop(game && S.game?.champion ? (S.game.art ? img(S.game.art) : splash(S.game.champion)) : inPlay && !view && S.lobby && ['Lobby', 'Matchmaking'].includes(S.phase) ? img(`${GM}${PARTY[mapOf(D?.queues.find(q => q.id === S.lobby.queueId)).id]}/img/parties-background.jpg`) : '');
   renderHead(c, usable);
   if (c || !usable) renderAsk(usable ? c : null); else renderInvite();
   if ($('flist')) { if (usable && S.friends) put($('flist'), friendList()); else closeSheet(); }
   if (shown === 'play') { playBar = ''; renderPlay(usable); put($('bar'), playBar); }
-  else if (!['champs', 'runes'].includes(shown)) put($('bar'), '');
+  else put($('bar'), '');
   if (!renderDock(usable && shown === 'play') && !c) put($('tabs'), '');
   if (shown === 'champs') renderChamps(c);
   if (shown === 'runes') renderRunes(c);
   if (shown === 'skins') renderSkins(c);
+  renderPill(usable ? c : null, shown);
   if (shown !== lastTab) {
     const el = $(shown), old = tabs.findIndex(t => t[0] === lastTab);
     el.style.setProperty('--dir', old > at ? -1 : 1);
@@ -336,9 +339,10 @@ function renderHead(c, usable) {
   h.className = 'live ' + cls;
   const art = choice(c) || c.champion;
   const banRow = b => `<div class="bans">${[...Array(Math.max(b.length, c.phase === 'PLANNING' || !c.hasBans ? 0 : 5))].map((_, i) => `<div class="x">${b[i] ? champImg(b[i]) : ''}</div>`).join('')}</div>`;
-  const team = (t, b, k) => `<div class="side ${k}">${banRow(b)}<div class="team">${t.map(p => `<div class="slot${p.me ? ' me' : ''}${p.turn ? ' turn' : ''}${!p.champion && p.intent ? ' hint' : ''}">${p.champion || p.intent ? champImg(p.champion || p.intent) : ''}</div>`).join('')}</div></div>`;
+  const tint = tints(c);
+  const team = (t, b, k) => `<div class="side ${k}">${banRow(b)}<div class="team">${t.map(p => `<div class="slot${p.me ? ' me' : ''}${p.turn ? ' turn' : ''}${!p.champion && p.intent ? ' hint' : ''}${p.friend ? ` buddy" style="--f:${tint[p.cell]}` : ''}">${p.champion || p.intent ? champImg(p.champion || p.intent) : ''}</div>`).join('')}</div></div>`;
   const alone = c.myTeam.length < 2 && !c.theirTeam.length; // antrenman
-  document.querySelector('.searchbar [data-board]').hidden = alone;
+
   put(h, `${art ? `<img class="hero" data-k="h${art}" src="${splash(art)}" alt="">` : '<img class="hero" data-k="h0" data-bad alt="">'}<div class="shade" data-k="s"></div>
     <div class="status"><b>${esc(text)}</b><span id="ping"></span><span class="clock" id="clock"></span>${c.phase === 'GAME_STARTING' ? '' : '<button class="out" data-dodge aria-label="Seçimden çık"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'}</div><div class="time"><i id="timebar"></i></div>
     ${alone ? '' : `<button class="teams" data-board aria-label="İki takımı göster">${team(c.myTeam, c.myBans, 'us')}${team(c.theirTeam, c.theirBans, 'them')}</button>`}`);
@@ -366,17 +370,18 @@ function tick() {
 setInterval(tick, 250);
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-const empty = (t, p, extra = '') => `<div class="empty"><h1>${t}</h1>${p ? `<p class="muted">${p}</p>` : ''}${extra}</div>`;
+const empty = (t, p, extra = '', top = '') => `<div class="empty">${top}<h1>${t}</h1>${p ? `<p class="muted">${p}</p>` : ''}${extra}</div>`;
+const waiting = (t, p, extra) => empty(t, p, extra, '<div class="pulse" aria-hidden="true"><i></i><i></i><img src="/icon.png" alt=""></div>');
 
-// Karşılaşma bulundu ekranı: tasarım ve animasyon kullanıcının match-ready-gold.html dosyasından.
+// Maç bulundu ekranı: iki yarım kristal birleşir, dış çizgi kalan süredir; kabulde yeşil, rette kırmızı kilitlenir.
 // İskelet bir kez çizilir; süreyi, yazıları ve hâli readyPlay LoL'den gelen duruma göre değiştirir.
-const READY = `<section class="mr mr-reveal" data-k="mr" id="mr" aria-label="Karşılaşma kabul ekranı"><div class="mr-sigil" aria-hidden="true"><div class="mr-aura"></div><div class="mr-orbit"></div><div class="mr-outer"></div><div class="mr-notch"></div><span class="mr-dia t"></span><span class="mr-dia b"></span><span class="mr-dia l"></span><span class="mr-dia r"></span><div class="mr-center"><div class="mr-value"></div><div class="mr-unit"></div></div><span class="mr-burst"></span></div><div class="mr-status" aria-live="polite"><h1></h1><p></p></div><div class="mr-actions"><button class="mr-btn mr-yes" data-do="accept"><span aria-hidden="true">◇</span>Kabul et</button><button class="mr-btn mr-no" data-do="decline"><span aria-hidden="true">×</span>Reddet</button></div></section>`;
+const READY = `<section class="mr" data-k="mr" id="mr" aria-label="Maç kabul ekranı"><div class="mr-head" aria-live="polite"><h1></h1><p></p></div><div class="mr-gem" aria-hidden="true"><div class="mr-flash"></div><svg viewBox="0 0 270 270"><defs><linearGradient id="mrg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff0c4"/><stop offset="1" stop-color="#b98a3e"/></linearGradient></defs><g class="mr-outer"><path class="mr-track" d="M135 9L261 135L135 261L9 135Z"/><path class="mr-time" pathLength="1" d="M135 9L261 135L135 261L9 135Z"/></g><g class="mr-core"><path class="mr-half l" d="M130 42L42 130Q37 135 42 140L130 228V204L66 140Q61 135 66 130L130 66Z"/><path class="mr-half r" d="M140 42L228 130Q233 135 228 140L140 228V204L204 140Q209 135 204 130L140 66Z"/></g></svg><div class="mr-num"></div><svg class="mr-mark y" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="mr-mark n" viewBox="0 0 24 24"><path pathLength="1" d="M7 7l10 10M17 7L7 17"/></svg></div><div class="mr-actions"><button class="big alt" data-do="decline" aria-label="Reddet"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="big" data-do="accept">Kabul et</button></div></section>`;
 const READY_SEC = 10; // LoL'ün kabul süresi
 let readyOn = false;
 async function readyPlay() {
   if (readyOn) return;
   readyOn = true;
-  const from = performance.now(); let gone = 0, el;
+  let gone = 0, el;
   const text = (q, t) => { const e = el.querySelector(q); if (e.textContent !== t) e.textContent = t; };
   while (S?.phase === 'ReadyCheck' && (el = $('mr'))) {
     const now = performance.now(), a = S.ready?.playerResponse, open = !S.ready || S.ready.state === 'InProgress';
@@ -385,15 +390,16 @@ async function readyPlay() {
     gone = Math.max(real, Math.min(gone, real + 1)); // bir saniyeden çok geriye düştüyse bu yeni bir karşılaşmadır
     const left = Math.max(0, READY_SEC - gone), n = String(Math.ceil(left));
     const m = a === 'Declined' ? 'declined' : a === 'Accepted' ? (S.ready.state === 'EveryoneReady' ? 'ready' : 'accepted')
-      : gone > READY_SEC + 1.5 ? 'expired' : left <= 3 ? 'urgent' : now - from < 1100 ? 'reveal' : 'count'; // LoL biraz geç kapatabiliyor, tuşlar o ana dek açık kalsın
-    const [value, unit, title, desc] = {
-      accepted: ['✓', 'ONAYLANDI', 'Kabul edildi', 'Diğer oyuncular bekleniyor…'], ready: ['✓', 'HAZIR', 'Şampiyon seçimi', 'Eşleşme onaylandı.'],
-      declined: ['×', 'REDDEDİLDİ', 'Karşılaşma reddedildi', 'Bu karşılaşmaya katılmadın.'], expired: ['0', 'SANİYE', 'Süre doldu', 'Karşılaşma artık geçerli değil.']
-    }[m] || [n, 'SANİYE', 'Karşılaşma bulundu', 'Oyuna katılmak için seçimini yap.'];
-    if (el.className !== `mr mr-${m}`) el.className = `mr mr-${m}`;
-    text('.mr-value', value); text('.mr-unit', unit); text('h1', title); text('p', desc);
-    el.querySelector('.mr-sigil').style.setProperty('--progress', (a === 'Accepted' ? 100 : m === 'declined' || m === 'expired' ? 0 : left / READY_SEC * 100) + '%');
-    const off = !open || !['reveal', 'count', 'urgent'].includes(m);
+      : gone > READY_SEC + 1.5 ? 'expired' : left <= 3 ? 'urgent' : 'count'; // LoL biraz geç kapatabiliyor, tuşlar o ana dek açık kalsın
+    const queue = D?.queues.find(q => q.id === S.lobby?.queueId)?.description || '';
+    const [title, desc] = { accepted: ['Kabul edildi', 'Diğer oyuncular bekleniyor'], ready: ['Herkes hazır', 'Şampiyon seçimi açılıyor'], declined: ['Reddedildi', queue], expired: ['Süre doldu', queue] }[m] || ['Maç bulundu', queue];
+    const look = `mr ${m === 'accepted' || m === 'ready' ? 'mr-ok' : m === 'declined' || m === 'expired' ? 'mr-red' : m === 'urgent' ? 'mr-urgent' : ''}`.trim();
+    if (el.className !== look) el.className = look;
+    const num = el.querySelector('.mr-num');
+    if (num.textContent !== n) { if (num.textContent && !calm.matches) num.animate([{ transform: 'scale(1.16)' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' }); num.textContent = n; }
+    text('h1', title); text('p', desc);
+    el.querySelector('.mr-time').style.strokeDashoffset = look === 'mr' || m === 'urgent' ? 1 - left / READY_SEC : 0;
+    const off = !open || !['count', 'urgent'].includes(m);
     el.querySelectorAll('button').forEach(b => { if (b.disabled !== off) b.disabled = off; });
     await new Promise(requestAnimationFrame);
   }
@@ -403,20 +409,20 @@ async function readyPlay() {
 function renderPlay(usable) {
   const el = $('play');
   if (needPair) return put(el, empty('Bağlantı kodunu gir', '', '<div class="codeform"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Bağlantı kodu"></div>'));
-  if (!usable) return put(el, empty('Bilgisayar aranıyor', 'Aynı Wi-Fi’da olmalısınız.', inApp && Date.now() - lostAt > 6000 ? '<div class="codeform"><button class="big alt" data-native="start">Ağda yeniden ara</button></div>' : ''));
-  if (S.reopening) return put(el, empty('LoL yeniden açılıyor', ''));
-  if (!S.connected) return put(el, empty('LoL kapalı', 'Bilgisayarda LoL’ü aç.'));
+  if (!usable) return put(el, waiting('Bilgisayar aranıyor', 'Aynı Wi-Fi’da olmalısınız.', inApp && Date.now() - lostAt > 6000 ? '<div class="codeform"><button class="big alt" data-native="start">Ağda yeniden ara</button></div>' : ''));
+  if (S.reopening) return put(el, waiting('LoL yeniden açılıyor', ''));
+  if (!S.connected) return put(el, waiting('LoL kapalı', 'Bilgisayarda LoL’ü aç.'));
   const p = S.phase;
   if (p === 'ReadyCheck') return put(el, READY), readyPlay();
-  if (p === 'ChampSelect') return put(el, empty('Şampiyon seçimi yükleniyor', ''));
+  if (p === 'ChampSelect') return put(el, waiting('Şampiyon seçimi yükleniyor', ''));
   if (inChat()) return put(el, home());
   if (p === 'GameStart' || p === 'InProgress') return put(el, view ? home() : inGame()), tick();
-  if (p === 'Reconnect') return put(el, empty('Oyundan düştün', 'Bilgisayarın başına geç.'));
+  if (p === 'Reconnect') return put(el, waiting('Oyundan düştün', 'Bilgisayarın başına geç.'));
   if (p === 'WaitingForStats' || p === 'PreEndOfGame' || p === 'EndOfGame') return put(el, home(empty('Oyun bitti', '')));
   const L = S.lobby;
   if (!L) return put(el, home());
   if (p === 'Matchmaking' || S.search?.isCurrentlyInQueue) {
-    return put(el, `<div class="ready">${chatBtn()}<h1>Maç aranıyor</h1><div class="radar"><i></i><i></i><i></i><div class="clock" id="qtime"></div></div>
+    return put(el, `<div class="ready">${chatBtn()}<div class="radar"><i></i><i></i><i></i><div class="clock" id="qtime"></div><h1>Maç aranıyor</h1></div>
       <button class="big alt" data-do="cancel">Aramayı durdur</button>${autoBtn()}${lobbyTalk()}</div>`), tick();
   }
   const queue = D?.queues.find(q => q.id === L.queueId), name = L.practice ? 'Antrenman modu' : L.custom ? 'Özel oyun' : queue?.description || 'Lobi';
@@ -639,13 +645,13 @@ document.addEventListener('keydown', e => { if (e.target.id === 'msg' && e.key =
 document.addEventListener('pointerdown', e => { if (e.target.closest('[data-say]')) e.preventDefault(); }); // klavye kapanmasın
 // iPhone klavyeyi sayfanın üstüne bindiriyor; sohbet klavyenin üstünde kalan yere sığsın.
 window.visualViewport?.addEventListener('resize', () => {
-  const v = window.visualViewport, on = !!$('msg'), open = on && v.scale < 1.05 && document.documentElement.clientHeight - v.height > 100; // innerHeight iPhone uygulamasında klavyeyle küçülüyor
-  document.body.style.height = open ? v.height + 'px' : ''; document.body.classList.toggle('kb', open || on && document.activeElement?.id === 'msg');
+  const v = window.visualViewport, chat = !!$('msg'), on = chat || document.activeElement === $('q'), open = on && v.scale < 1.05 && document.documentElement.clientHeight - v.height > 100; // innerHeight iPhone uygulamasında klavyeyle küçülüyor
+  document.body.style.height = open ? v.height + 'px' : ''; document.body.classList.toggle('kb', open || on && ['msg', 'q'].includes(document.activeElement?.id));
   if (open) scrollTo(0, 0);
-  if (on) { const m = document.querySelector('main'); m.scrollTop = m.scrollHeight; }
+  if (chat) { const m = document.querySelector('main'); m.scrollTop = m.scrollHeight; }
 });
 window.visualViewport?.addEventListener('scroll', () => { if (document.body.style.height && scrollY > 0) scrollTo(0, 0); }); // iPhone sayfayı yukarı itmesin, başlık görünür kalsın
-document.addEventListener('focusout', e => { if (e.target.id === 'msg') document.body.classList.remove('kb'); });
+document.addEventListener('focusout', e => { if (['msg', 'q'].includes(e.target.id)) document.body.classList.remove('kb'); });
 // ---------- ana sayfa, profil ve sohbet sekmeleri ----------
 let homeTab = 0, pagerEl = null, histAt = 0, dockSmall = false; // homeTab: 0 ana sayfa, 1 profil, 2 sohbet
 let pageTops = [0, 0, 0]; // bir maça ya da sohbete girip dönünce kaldığın yer
@@ -666,7 +672,7 @@ async function loadHist() {
 /** Çizimden sonra: çubuğu göster; sayfalar yeniden kurulduysa kalınan sekmeye ve yere dön. */
 function renderDock(on) {
   const nav = $('tabs'), p = on ? $('play').querySelector('.pager') : null;
-  nav.className = p ? 'dock' + (dockSmall ? ' small' : '') : '';
+  nav.className = p ? 'dock' + (dockSmall ? ' small' : '') : cs() ? 'dock' : '';
   if (!p) { pagerEl = null; dockSmall = false; return false; }
   put(nav, dock()); slide(homeTab);
   if (p !== pagerEl) {
@@ -715,14 +721,47 @@ const go = fn => document.startViewTransition && !calm.matches && !document.hidd
 // ---------- şampiyon ----------
 let board = false; // iki takımın tablosu açık mı
 function teamBoard(c) {
-  const col = (title, t, b, k) => `<div class="col ${k}"><h2>${title}</h2>${b.length ? `<div class="bans">${b.map(id => `<div class="x">${champImg(id)}</div>`).join('')}</div>` : ''}${t.map(p => {
-    const id = p.champion || p.intent, role = p.position.toUpperCase();
-    const free = !p.me && [p.swapOrder, p.swapRole, p.swapChamp].some(w => w?.state === 'AVAILABLE'), tag = free ? 'button' : 'div';
-    return `<${tag} ${free ? `data-mate="${p.cell}"` : ''} class="pl ${p.me ? 'me' : ''} ${p.turn ? 'turn' : ''} ${!p.champion ? 'hint' : ''}"><div class="face">${id ? champImg(id) : ''}${p.order ? `<em>${p.order}</em>` : ''}${POS[role] ? `<i>${roleImg(role)}</i>` : ''}</div><div class="info">${id ? `<b>${esc(by.champ[id]?.name)}</b>` : ''}${free ? `<span class="sw">${arrows}Değiş</span>` : ''}</div></${tag}>`;
-  }).join('')}</div>`;
+  const tint = tints(c);
+  const mine = c.myTeam.map(p => {
+    const id = p.champion || p.intent, role = p.position.toUpperCase(), champ = esc(by.champ[id]?.name), who = p.me ? 'Sen' : esc(p.friend?.name);
+    const free = !p.me && [p.swapOrder, p.swapRole, p.swapChamp].some(w => w?.state === 'AVAILABLE');
+    const note = p.turn ? (p.me ? 'Sıra sende' : 'Sıra onda') : who && champ ? champ : p.done ? 'Kilitledi' : p.order ? p.order + '. sırada' : 'Bekliyor';
+    return `<div class="pl${p.me ? ' me' : ''}${p.turn ? ' turn' : ''}${p.champion ? '' : ' hint'}${p.friend ? ` buddy" style="--f:${tint[p.cell]}` : ''}" data-k="p${p.cell}"><div class="face">${id ? champImg(id) : ''}${POS[role] ? `<i>${roleImg(role)}</i>` : ''}</div><div class="info"><b>${who || champ || POS[role] || 'Takım arkadaşı'}</b><span>${note}</span></div>${free ? `<button class="sw" data-mate="${p.cell}" aria-label="Değiş">${arrows}</button>` : ''}</div>`;
+  }).join('');
   const hide = !c.theirTeam.length || c.bench && !c.theirTeam.some(p => p.champion); // ARAM'da rakip gizli
-  return `<div class="board ${hide ? 'solo' : ''}" data-k="board">${col('Takımın', c.myTeam, c.myBans, 'us')}${hide ? '' : col('Rakip', c.theirTeam, c.theirBans, 'them')}</div>`;
+  return `<div class="board ${hide ? 'solo' : ''}" data-k="board"><div class="mates">${mine}</div>${hide ? '' : `<div class="foes" aria-label="Rakip takım">${c.theirTeam.map(p => `<div class="${p.turn ? 'turn' : ''}"><span>${p.champion ? champImg(p.champion) : ''}</span></div>`).join('')}</div>`}</div>`;
 }
+// Lobideki arkadaşların rengi; altın sen, yeşil sıra, kırmızı rakip olduğu için onlar kullanılmaz.
+const TINT = ['#b79bff', '#6fb6ff', '#ff9fd0', '#9be27a'];
+const tints = c => Object.fromEntries(c.myTeam.filter(p => p.friend).map((p, i) => [p.cell, TINT[i % 4]]));
+/** Seçilemeyecekler: yasaklılar ve başkalarının aldıkları. */
+const blocked = c => new Set([...c.bans, ...(c.mode === 'ban' ? c.noBan || [] : c.myTeam.concat(c.theirTeam).filter(p => !p.me).map(p => p.champion).filter(Boolean))]);
+// ---------- seçim ekranının alt çubuğu: solda arama ya da kaydet, ortada sekmeler, sağda tik ----------
+let finding = false, pillSmall = false, pillTop = 0, pillMove = 0;
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+const pillShrink = v => { if (v !== pillSmall) { pillSmall = v; $('pill').classList.toggle('small', v); } };
+function renderPill(c, shown) {
+  const g = $('pill');
+  if (!c) { finding = pillSmall = false; g.className = ''; return; }
+  const rune = shown === 'runes', full = rune && draft && complete(draft), sel = choice(c);
+  const find = !rune && c.mode !== 'done'; // kilitledikten sonra aranacak bir şey yok
+  if (!find) finding = false;
+  const ready = rune ? full : (c.mode === 'pick' || c.mode === 'ban') && by.champ[sel] && !blocked(c).has(sel);
+  // gizlenen tuş eski hâliyle solsun diye içeriği yalnızca görünürken yenilenir
+  if (rune) put($('pleft'), `<button data-save ${full && runeChamp ? '' : 'disabled'} aria-label="Rünü kaydet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 4h11v16L12 15.500 6.500 20z"/></svg></button>`);
+  else if (find) put($('pleft'), `<button data-find class="${$('q').value ? 'on' : ''}" aria-label="Şampiyon ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg></button>`);
+  if (ready && rune) { const on = runeOn(); put($('pright'), `<button data-apply class="${on ? 'ok' : ''}" ${on || !S.connected ? 'disabled' : ''} aria-label="${on ? 'Bu rün takılı' : 'Rünü tak'}">${TICK}</button>`); }
+  else if (ready) put($('pright'), `<button data-lock class="${locking ? 'ok' : c.mode === 'ban' ? 'no' : ''}" ${locking ? 'disabled' : ''} aria-label="${esc(by.champ[sel].name)} ${c.mode === 'ban' ? 'yasakla' : 'kilitle'}">${TICK}</button>`);
+  g.className = `on${pillSmall ? ' small' : ''}${finding ? ' finding' : ''}${find || rune ? ' left' : ''}${ready ? ' right' : ''}`;
+}
+document.querySelector('main').addEventListener('scroll', e => { // seçim ekranında aşağı inince küçül, yukarı çıkınca büyü
+  const m = e.currentTarget; if (e.target !== m || !$('pill').className) return;
+  const y = m.scrollTop, d = y - pillTop, end = m.scrollHeight - m.clientHeight; pillTop = y;
+  if (y < 24) { pillMove = 0; return pillShrink(false); }
+  if (y >= end - 2 && d > 0 && pillSmall) return;
+  pillMove = Math.sign(d) === Math.sign(pillMove) ? pillMove + d : d;
+  if (pillMove > 14) pillShrink(true); else if (pillMove < -14 && y < end - 2) pillShrink(false);
+}, { passive: true });
 function choice(c) { return picked || c.selected; }
 function renderChamps(c) {
   if (!c) return;
@@ -734,23 +773,12 @@ function renderChamps(c) {
     `<button class="champ" data-k="b${id}" data-bench="${id}"><span class="pic">${champImg(id)}</span><span class="n">${esc(by.champ[id]?.name)}</span></button>`).join('') || ''}</div>
     ${c.rerolls > 0 ? `<button class="big alt" style="margin:14px 0" data-do="reroll">Zar at (${c.rerolls})</button>` : ''}` : '');
   const done = c.mode === 'done'; if (done) board = false;
-  document.querySelector('.searchbar').hidden = done || board;
-  if (done || board) {
-    put($('bar'), done ? '' : '<button class="big alt" data-board>Şampiyonlara dön</button>');
-    put($('grid'), teamBoard(c));
-    return;
-  }
+  if (done || board) return put($('grid'), teamBoard(c));
   const pool = new Set((ban ? c.bannable : c.pickable) || []);
-  const bans = new Set(c.bans);
-  const taken = new Set(ban ? c.noBan || [] : c.myTeam.concat(c.theirTeam).filter(p => !p.me).map(p => p.champion).filter(Boolean));
-  const q = norm($('q').value), sel = choice(c);
-  const list = D.champions.filter(x => pool.has(x.id) || (!ban && (bans.has(x.id) || taken.has(x.id)) && q)).filter(x => !q || x.key.split(' ').some(k => k.includes(q)));
-  put($('grid'), list.map((x, i) => `<button class="champ ${x.id === sel ? 'on' : ''}" data-k="c${x.id}" style="--i:${Math.min(i, 30)}" data-champ="${x.id}" ${bans.has(x.id) || taken.has(x.id) ? 'disabled' : ''}><span class="pic">${champImg(x.id)}</span><span class="n">${esc(x.name)}</span></button>`).join('')
+  const gone = blocked(c), q = norm($('q').value), sel = choice(c);
+  const list = D.champions.filter(x => pool.has(x.id) || (!ban && gone.has(x.id) && q)).filter(x => !q || x.key.split(' ').some(k => k.includes(q)));
+  put($('grid'), list.map((x, i) => `<button class="champ ${x.id === sel ? 'on' : ''}" data-k="c${x.id}" style="--i:${Math.min(i, 30)}" data-champ="${x.id}" ${gone.has(x.id) ? 'disabled' : ''}><span class="pic">${champImg(x.id)}</span><span class="n">${esc(x.name)}</span></button>`).join('')
     || '<p class="muted" style="grid-column:1/-1">Bu isimde seçilebilir şampiyon yok.</p>');
-  const n = bans.has(sel) || taken.has(sel) ? '' : by.champ[sel]?.name;
-  if (ban) put($('bar'), `<button class="big red" data-lock ${n && !locking ? '' : 'disabled'}>${locking ? 'Yasaklanıyor…' : n ? esc(n) + ' yasakla' : 'Yasaklanacak şampiyonu seç'}</button>`);
-  else if (c.mode === 'pick') put($('bar'), `<button class="big" data-lock ${n && !locking ? '' : 'disabled'}>${locking ? 'Kilitleniyor…' : n ? esc(n) + ' kilitle' : 'Şampiyon seç'}</button>`);
-  else put($('bar'), '');
 }
 
 // ---------- rün ----------
@@ -811,18 +839,16 @@ function renderRunes(c) {
   put(el, `
     <div class="who">${champ ? champImg(runeChamp) : ''}<div><b>${champ ? esc(champ.name) : 'Rünler'}</b></div>
       ${c ? '' : `<button class="link" data-champpick>${champ ? 'Değiştir' : 'Şampiyon seç'}</button>`}
-      ${loaded ? `<button class="link" data-del="${esc(loaded.id)}">Kaydı sil</button>` : ''}</div>
+      ${loaded ? `<button class="bin" data-k="bin" data-del="${esc(loaded.id)}" aria-label="Kaydı sil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/></svg></button>` : ''}${c ? spells(c) : ''}</div>${c ? spellPick(c) : ''}
     ${chips ? `<div class="chips">${chips}</div>` : ''}
     <div class="gap"></div>${styles(D.styles.map(s => s.id), d.primary, 'data-primary')}
     <div class="tree" style="--c:${COLOR[d.primary]}">${runeRows(d.primary).map((r, i) => `<div class="row">${r.perks.map(p => rune(p, `data-main="${i}" data-p="${p}"`, d.main[i] === p, i ? '' : 'key')).join('')}</div>`).join('')}</div>
     <div class="gap"></div>${styles(allowed, d.sub, 'data-sub')}
     <div class="tree" style="--c:${COLOR[d.sub]}">${runeRows(d.sub).slice(1).map((r, i) => `<div class="row">${r.perks.map(p => rune(p, `data-second="${i + 1}" data-p="${p}"`, d.second.some(x => x.id === p))).join('')}</div>`).join('')}</div>
     <div class="tree" style="--c:#e2be74">${shardRows(d.primary).map((r, i) => `<div class="row">${r.perks.map(p => rune(p, `data-shard="${i}" data-p="${p}"`, d.shards[i] === p, 'shard')).join('')}</div>`).join('')}</div>`);
-  const active = (S.pages || []).find(p => p.current);
-  const applied = active && complete(d) && same(now, pageSrc(active));
-  put($('bar'), `<button class="big alt side" data-save ${complete(d) && runeChamp ? '' : 'disabled'}>Kaydet</button>
-    <button class="big" data-apply ${complete(d) && S.connected && !applied ? '' : 'disabled'}>${applied ? 'Bu rün takılı' : complete(d) ? 'Rünü tak' : 'Rünü tamamla'}</button>`);
 }
+/** Ekrandaki rün şu an LoL'de takılı mı? */
+const runeOn = () => { const p = (S.pages || []).find(x => x.current); return !!p && same({ primary: draft.primary, sub: draft.sub, perks: flat(draft) }, pageSrc(p)); };
 function runeTap(b) {
   const p = +b.dataset.p, d = draft;
   if (b.dataset.main) d.main[+b.dataset.main] = p;
@@ -854,13 +880,13 @@ async function applyRunes(overwrite) {
 function renderSkins(c) {
   const el = $('skins');
   if (!c?.champion) return put(el, empty('Önce şampiyonunu kilitle', ''));
-  if (!c.skins) return put(el, spells(c) + empty('Kostümler yükleniyor', ''));
+  if (!c.skins) return put(el, empty('Kostümler yükleniyor', ''));
   const owned = c.skins.filter(s => s.unlocked || s.chromas.some(x => x.unlocked));
   put(el, `<div class="skins">${owned.map(s => {
     const ch = s.chromas.filter(x => x.unlocked), on = s.id === c.skin || ch.some(x => x.id === c.skin);
     return `<div class="card" data-k="s${s.id}"><button class="skin ${on ? 'on' : ''}" data-skin="${s.id}" ${s.unlocked ? '' : 'disabled'}><img src="${img(s.splashPath || s.tilePath)}" alt="" loading="lazy"><span class="cap">${esc(s.name)}</span></button>
       ${ch.length ? `<div class="dots">${s.unlocked ? dot(s.id, [], c.skin, 'Normal renk', s.chromaPreviewPath, c.champion) : ''}${ch.map(x => dot(x.id, x.colors, c.skin, x.shortName || x.name, x.chromaPreviewPath, c.champion)).join('')}</div>` : ''}</div>`;
-  }).join('')}</div>${spells(c)}${owned.length > 1 && spellOpen < 0 ? `<div class="thumbs" data-k="thumbs">${owned.map(s => {
+  }).join('')}</div>${owned.length > 1 ? `<div class="thumbs" data-k="thumbs">${owned.map(s => {
     const ch = s.chromas.filter(x => x.unlocked), on = s.id === c.skin || ch.some(x => x.id === c.skin);
     return `<button class="thumb ${on ? 'on' : ''}" data-k="t${s.id}" data-card="${s.id}" data-skin="${on ? c.skin : s.unlocked ? s.id : ch[0].id}" aria-label="${esc(s.name)}"><img src="${img(s.tilePath || s.splashPath)}" alt="" loading="lazy"></button>`;
   }).join('')}</div>` : ''}`);
@@ -882,13 +908,13 @@ function fitLook() {
 }
 
 // ---------- büyü ----------
-/** Kostümle küçük kostümler arasında iki büyü; dokununca küçük kostümlerin yerinde seçim açılır. */
-function spells(c) {
-  if (!D) return '';
+/** Rün sayfasında şampiyon adının yanında iki büyü; dokununca seçim hemen altında açılır. */
+const spellPic = id => `<img data-k="${id}" src="${img(by.spell[id]?.iconPath)}" alt="${esc(by.spell[id]?.name)}">`;
+const spells = c => `<div class="spells" data-k="spells">${c.spells.map((id, i) => `<button data-slot="${i}" class="${i === spellOpen ? 'on' : ''}">${spellPic(id)}</button>`).join('')}</div>`;
+function spellPick(c) {
+  if (spellOpen < 0) return '';
   const mode = D.queues.find(q => q.id === c.queueId)?.gameMode || 'CLASSIC';
-  const pic = id => `<img data-k="${id}" src="${img(by.spell[id]?.iconPath)}" alt="${esc(by.spell[id]?.name)}">`;
-  return `<div class="spells" data-k="spells"><div class="two">${c.spells.map((id, i) => `<button data-slot="${i}" class="${i === spellOpen ? 'on' : ''}">${pic(id)}</button>`).join('')}</div>
-    ${spellOpen < 0 ? '' : `<div class="pop">${D.spells.filter(s => (s.gameModes || []).includes(mode)).map(s => `<button data-spell="${s.id}" class="${c.spells[spellOpen] === s.id ? 'on' : ''}">${pic(s.id)}</button>`).join('')}</div>`}</div>`;
+  return `<div class="pop" data-k="pop">${D.spells.filter(s => (s.gameModes || []).includes(mode)).map(s => `<button data-spell="${s.id}" class="${c.spells[spellOpen] === s.id ? 'on' : ''}">${spellPic(s.id)}</button>`).join('')}</div>`;
 }
 
 // ---------- alt pencere ----------
@@ -926,12 +952,15 @@ document.body.addEventListener('input', async e => {
 });
 
 // ---------- dokunuşlar ----------
-$('q').addEventListener('input', render);
+$('q').addEventListener('input', () => { document.querySelector('main').scrollTop = 0; render(); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finding = false; $('q').blur(); render(); } });
 document.body.addEventListener('click', async e => {
-  if (spellOpen >= 0 && !e.target.closest('.spells')) { spellOpen = -1; render(); }
+  if (spellOpen >= 0 && !e.target.closest('.spells,.pop')) { spellOpen = -1; render(); }
   const b = e.target.closest('button'); if (!b || b.disabled || b.closest('#sheet')) return;
   const d = b.dataset, c = cs();
-  if (d.tab) { tab = d.tab; document.querySelector('main').scrollTop = 0; return render(); }
+  if (d.tab) { tab = d.tab; board = false; document.querySelector('main').scrollTop = 0; pillShrink(false); return render(); }
+  if (d.find !== undefined) { finding = true; tab = 'champs'; board = false; pillShrink(false); render(); return $('q').focus(); }
+  if (d.unfind !== undefined) { $('q').value = ''; finding = false; $('q').blur(); return render(); }
   if (d.do) return act(d.do);
   if (d.view !== undefined) return void openView(+d.view || d.view);
   if (d.pl) { const g = games[view], cur = shownPl < 0 ? g.players.findIndex(p => p.me) : shownPl; shownPl = cur === +d.pl ? 99 : +d.pl; return render(); }
@@ -963,7 +992,8 @@ document.body.addEventListener('click', async e => {
   }
   if (d.mate) return swapSheet(+d.mate);
   if (d.swap) return act('swap', { kind: d.kind, id: +d.swap, act: d.act });
-  if (d.board !== undefined && c) { if (tab !== 'champs') { tab = 'champs'; board = c.mode !== 'done'; } else board = !board; document.querySelector('main').scrollTop = 0; return render(); }
+  if (d.board !== undefined && c) { if (tab !== 'champs') { tab = 'champs'; board = c.mode !== 'done'; } else board = !board; finding = false; document.querySelector('main').scrollTop = 0; return render(); }
+  if (b.closest('#pright') && !$('pill').classList.contains('right')) return; // kaybolurken dokunulan tik sayılmaz
   if (d.lock !== undefined && c) return lockIn(c);
   if (d.native) return native({ cmd: d.native });
   if (d.bench) return act('bench', { id: +d.bench });
@@ -975,7 +1005,7 @@ document.body.addEventListener('click', async e => {
     }
     return act('skin', { id: +d.skin });
   }
-  if (d.slot) { spellOpen = spellOpen === +d.slot ? -1 : +d.slot; render(); document.querySelector('.pop')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (d.slot) { spellOpen = spellOpen === +d.slot ? -1 : +d.slot; return render(); }
   if (d.spell && c) {
     const s = c.spells.slice(), id = +d.spell, at = spellOpen, other = 1 - at;
     if (s[other] === id) s[other] = s[at]; // aynı büyüyse yer değiştir

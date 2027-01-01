@@ -23,7 +23,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #side{position:relative;display:grid;align-content:center;justify-items:center;padding:52px 34px 26px;gap:0}
 .view{display:grid;justify-items:center;width:100%;animation:rise .45s var(--ease) both}
-#qr{position:relative;width:226px;height:226px;padding:13px;border-radius:26px;background:var(--text);box-shadow:0 0 0 1px rgba(226,190,116,.5),0 0 60px -8px rgba(226,190,116,.45)}
+#card{display:grid;grid-template-columns:196px 1fr;gap:12px;width:100%;padding:12px;border-radius:28px;background:linear-gradient(160deg,rgba(160,180,255,.1),rgba(28,40,57,.35));box-shadow:inset 0 0 0 1px rgba(226,190,116,.35)}
+#qr{position:relative;width:196px;height:196px;padding:11px;border-radius:20px;background:var(--text)}
 #qr svg{width:100%;height:100%;display:block}
 .or{display:flex;align-items:center;gap:14px;width:100%;margin:22px 0 16px;color:var(--muted)}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
@@ -39,8 +40,9 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .btn:hover{background:#263750}
 #wall{width:100%;margin-top:20px;background:linear-gradient(#f0d193,var(--gold) 45%,#c4974a);color:#2a1c05}
 #wall:hover{filter:brightness(1.07)}
-#renew{position:absolute;left:26px;top:8px;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;color:var(--muted);z-index:4;app-region:no-drag}
-#renew:hover{background:var(--raise);color:var(--text)}#renew:active svg{transform:rotate(180deg)}#renew svg{transition:transform .35s var(--ease)}
+#renew{display:grid;justify-items:center;align-content:center;gap:10px;padding:0;border-radius:18px;font-weight:600;font-size:14px;line-height:1.25;transition:background .2s}#renew:hover{background:rgba(226,190,116,.1)}
+#renew b{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:linear-gradient(160deg,rgba(240,209,147,.4),rgba(226,190,116,.14));box-shadow:inset 0 0 0 1px rgba(226,190,116,.55);color:var(--gold)}
+#renew svg{width:26px;height:26px;stroke-width:2;transition:transform .35s var(--ease)}#renew:active svg{transform:rotate(180deg)}
 @keyframes in{from{opacity:0}}@keyframes drift{from{transform:scale(1.02)}to{transform:scale(1.13) translateX(-1%)}}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}@keyframes flip{from{opacity:0;transform:rotateX(80deg)}}@keyframes draw{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
@@ -50,8 +52,8 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 <div class="win"><button id="min" aria-label="Küçült"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button id="close" aria-label="Kapat"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
 <div id="art"><img id="logo" src="/icon.png" alt=""><div id="say"><h1></h1><p></p></div></div>
 <div id="side">
-  <button id="renew" title="Kodu yenile ve telefonları çıkar" aria-label="Kodu yenile ve telefonları çıkar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6"/></svg></button>
-  <div class="view" id="pair"><div id="qr" role="img" aria-label="Bağlantı QR kodu"></div><div class="or">veya</div><div id="code"></div><p id="addr"></p></div>
+
+  <div class="view" id="pair"><div id="card"><div id="qr" role="img" aria-label="Bağlantı QR kodu"></div><button id="renew" title="Yeni kod verir, bağlı telefonları çıkarır"><b><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6"/></svg></b>Kodu resetle</button></div><div class="or">veya</div><div id="code"></div><p id="addr"></p></div>
   <div class="view" id="phones" hidden><div class="done"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></div><h2></h2><button class="btn" id="more">Telefon ekle</button></div>
   <button class="btn" id="wall" hidden>Güvenlik duvarına izin ver</button>
 </div>
