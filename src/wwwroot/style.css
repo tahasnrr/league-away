@@ -59,13 +59,13 @@ header>div:not(.shade){position:relative}
 .team{display:flex;gap:4px}
 .slot{width:30px;height:30px;border-radius:50%;background:rgba(28,40,57,.85);overflow:hidden;border:2px solid rgba(255,255,255,.12);transition:border-color .3s}
 .slot img{width:100%;height:100%;display:block;transform:scale(1.12);animation:fade .4s both}
-.slot.hint img{opacity:.5}.slot.me{border-color:var(--gold)}.slot.turn{border-color:var(--go);animation:glow 1.4s infinite}
+.slot.hint img{opacity:.5}.slot.me{border-color:var(--gold)}.slot.turn{border-color:var(--go);box-shadow:0 0 11px var(--go)}
 .title{font-size:26px;margin:20px 0 18px}.gap{height:16px}
 
 main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 section{padding:4px 16px 28px;max-width:640px;margin:0 auto}
 section.enter{animation:slide .34s var(--ease) both}
-.enter .champ,.enter .queue{animation:rise .42s var(--ease) both;animation-delay:calc(var(--i,0)*16ms)}
+.enter .champ:nth-child(-n+30),.enter .queue{animation:rise .42s var(--ease) both;animation-delay:calc(var(--i,0)*16ms)}
 .big{display:block;width:100%;min-height:58px;border-radius:29px;background:linear-gradient(160deg,rgba(244,214,152,.52),rgba(226,190,116,.24) 60%,rgba(226,190,116,.34));color:#fff1d2;font-weight:700;font-size:17.5px;padding:8px 20px;box-shadow:inset 0 1px 0 rgba(255,244,216,.6),inset 0 0 0 1px rgba(240,209,147,.5),0 10px 30px -8px rgba(226,190,116,.45);text-shadow:0 1px 6px rgba(40,24,0,.6);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 .big:disabled{box-shadow:var(--edge)}
 .big.alt{background:var(--glass);color:var(--text);font-weight:600;box-shadow:var(--edge);text-shadow:none}
@@ -290,7 +290,6 @@ nav i::after{content:"";position:absolute;inset:5px;border-radius:27px;backgroun
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes pop{from{transform:scale(.7);opacity:.3}}
 @keyframes beat{50%{transform:scale(1.14)}}
-@keyframes glow{50%{box-shadow:0 0 14px var(--go)}}
 @keyframes breathe{50%{transform:scale(1.18);opacity:.55}}
 @keyframes ping{0%{transform:scale(.35);opacity:.9}100%{transform:scale(1.15);opacity:0}}
 @keyframes zoom{from{transform:scale(1.25)}to{transform:scale(1.02)}}
@@ -446,3 +445,5 @@ main:has(#play:not([hidden])>.empty,#play:not([hidden])>.ready,#play:not([hidden
 #play>.ready{width:100%;padding:0}#play:has(>.ready>.talk){position:relative}#play>.ready{position:static}#play>.ready>.talk{right:16px;top:4px}
 .radar{width:260px;height:260px;margin:0 auto 30px;align-content:center;gap:8px}.radar i{grid-area:auto}.radar h1{margin:0;font-size:17px;font-weight:650;line-height:1.3}
 @media(max-height:700px){.radar{width:216px;height:216px;margin-bottom:20px}.radar .clock{font-size:46px}}
+/* rün sayfasında yalnızca ekran kartının taşıyabildiği geçişler: gölge, renk ve filtre geçişi her karede yeniden çizim ister */
+#runes button{transition:transform .16s var(--ease)}#runes .rune img{transition:opacity .2s,transform .3s var(--ease)}#runes .tree{transition:none}

@@ -109,7 +109,8 @@ addEventListener('hashchange', connect);
 function transition(old) {
   const was = old.phase === 'ChampSelect' ? old.cs : null, now = cs();
   if (S.phase === 'ReadyCheck' && old.phase !== 'ReadyCheck') { tab = 'play'; closeSheet(); buzz([300, 120, 300, 120, 300]); }
-  if (now && !was) { board = finding = false; closeSheet(); tab = 'champs'; $('q').value = ''; picked = 0; spellOpen = -1; }
+  // Rün sayfası sekmeye basılmadan arkada hazırlanır, açılırken takılmasın.
+  if (now && !was) { setTimeout(() => { if (cs() && D && tab !== 'runes') renderRunes(cs()); }, 1500); board = finding = false; closeSheet(); tab = 'champs'; $('q').value = ''; picked = 0; spellOpen = -1; }
   if (!S.lobby) roleSlot = 'first';
   if (inChat() ? ['ReadyCheck', 'ChampSelect', 'Reconnect'].includes(S.phase) || view === 'lobby' && !S.lobby?.chat : S.lobby || !['None', 'GameStart', 'InProgress', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame'].includes(S.phase)) view = '';
   const word = S.lobby?.chat?.at(-1); if (word && !word.mine && view !== 'lobby' && old.lobby?.chat && word.id !== old.lobby.chat.at(-1)?.id) buzz([120]);
