@@ -3,8 +3,11 @@ set -eu
 A=com.leagueaway.app
 # Ekrandaki öğenin ortasına dokunur; konumu uygulamanın kendisinden okunur.
 tap() { # desen, bulunamazsa x y
-  local b; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "$1" | grep -oE 'bounds="[^"]+"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ') || true
+  local b i; for i in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "$1" | grep -oE 'bounds="[^"]+"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ') || true
+    [ -n "$b" ] && break; sleep 2
+  done
   if [ -n "$b" ]; then set -- $b; echo "tap $((($1+$3)/2)) $((($2+$4)/2))"; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); else echo "yedek $2 $3"; adb shell input tap $2 $3; fi
 }
 # Emülatör açılışını bitirsin: işlemci yükü düşmeden denemek donma uyarısı çıkarıyor.
@@ -17,11 +20,11 @@ adb shell pm grant $A android.permission.CAMERA
 adb shell pm grant $A android.permission.POST_NOTIFICATIONS
 adb shell am start -W -n $A/.MainActivity; sleep 10
 adb exec-out screencap -p > android-1-kod.png
-tap 'QR okut' 540 925; sleep 5
+tap 'QR okut' 540 1215; sleep 5
 adb exec-out screencap -p > android-2-qr.png
 adb shell input keyevent BACK; sleep 2
 for t in 1 2 3; do
-  tap 'class="android.widget.EditText"' 540 1269; sleep 3; adb shell input text 135790
+  tap 'class="android.widget.EditText"' 540 1560; sleep 3; adb shell input text 135790
   var 'POST /api/code 200' 40 && break
   echo "kod denemesi $t olmadı"; adb exec-out screencap -p > android-hata-$t.png
   adb shell am force-stop $A; adb shell am start -W -n $A/.MainActivity; sleep 12
