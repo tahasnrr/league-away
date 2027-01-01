@@ -494,6 +494,13 @@ public sealed partial class Hub(Store store)
         }
         else if (champ == 0) { _skins = null; _skinsFor = 0; }
 
+        // ARAM: herkese 2-3 kart dağıtılır, seçilmeyenler sıraya (bench) düşer. Seçilebilir şampiyon listesi kartları göstermez, hepsini sayar.
+        JsonArray? cards = null;
+        if (B(s, "allowSubsetChampionPicks") && S(t, "phase") == "BAN_PICK")
+            cards = new JsonArray((await lcu.TryGet("/lol-lobby-team-builder/champ-select/v1/subset-champion-list") as JsonArray ?? []).Select(x => x?.DeepClone()).ToArray());
+        var flow = await lcu.TryGet("/lol-gameflow/v1/session"); // Şamata'da rün yok; istemci de bu ayara bakıyor
+        bool noRunes = B(flow?["map"]?["properties"], "suppressRunesMasteriesPerks") || S(flow?["gameData"]?["queue"], "gameMode").StartsWith("KIWI");
+
         _game = new JsonObject
         {
             ["champion"] = champ, ["queueId"] = I(s, "queueId"),
@@ -525,7 +532,9 @@ public sealed partial class Hub(Store store)
             ["noBan"] = mode == "ban" && B(s, "disallowBanningTeammateHoveredChampions")
                 ? new JsonArray((s["myTeam"] as JsonArray ?? []).Where(p => I(p, "cellId") != cell && I(p, "championPickIntent") > 0).Select(p => (JsonNode)I(p, "championPickIntent")).ToArray()) : null,
             ["bench"] = B(s, "benchEnabled") ? new JsonArray((s["benchChampions"] as JsonArray ?? []).Select(b => (JsonNode)I(b, "championId")).ToArray()) : null,
-            ["rerolls"] = B(s, "allowRerolling") ? I(s, "rerollsRemaining") : 0,
+            ["cards"] = cards,
+            ["noRunes"] = noRunes,
+            ["rerolls"] = B(s, "allowRerolling") && !B(s, "allowSubsetChampionPicks") ? I(s, "rerollsRemaining") : 0,
             ["skins"] = _skins?.DeepClone()
         };
     }

@@ -17,7 +17,7 @@ var queues = new JsonArray(F("cd-queues.json").AsArray().Where(q => new[] { 400,
 {
     var o = q.DeepClone().AsObject(); int id = (int)o["id"];
     o["queueAvailability"] = "Available"; o["isVisible"] = true; o["isCustom"] = false; o["category"] = "PvP";
-    o["gameMode"] = id == 450 ? "ARAM" : id == 480 ? "SWIFTPLAY" : "CLASSIC"; o["isRanked"] = id is 420 or 440;
+    o["gameMode"] = id == 450 ? "ARAM" : id == 2400 ? "KIWI" : id == 480 ? "SWIFTPLAY" : "CLASSIC"; o["isRanked"] = id is 420 or 440;
     o["showPositionSelector"] = id != 450; return (JsonNode)o;
 }).ToArray());
 
@@ -53,7 +53,7 @@ var talks = new Dictionary<string, List<JsonNode>>
     ["lobi"] = [Msg("p1", "joined_room", 1, false, "system")]
 };
 var gate = new object();
-DateTime started = default; string phase = "None"; JsonObject lobby = null, session = null, ready = null; bool canAdd = true, stuck = false; int nextPage = 100;
+DateTime started = default; string phase = "None"; JsonObject lobby = null, session = null, ready = null; bool canAdd = true, stuck = false; int nextPage = 100; int[] cards = [];
 var pages = new JsonArray(Page(1, "Benim Sayfam", 8100, 8300, [8112, 8139, 8138, 8135, 8304, 8345, 5008, 5008, 5001]));
 var log = new ConcurrentQueue<string>();
 JsonObject Page(int id, string name, int p, int s, int[] ids) => new()
@@ -62,6 +62,7 @@ JsonObject Page(int id, string name, int p, int s, int[] ids) => new()
 JsonArray Members(int n) => new(Enumerable.Range(0, n).Reverse().Select(i => (JsonNode)new JsonObject { ["puuid"] = "p" + i, ["summonerId"] = 900 + i, ["summonerName"] = "", ["summonerIconId"] = 29, ["summonerLevel"] = 30, ["isLeader"] = i == 0, ["firstPositionPreference"] = i == 0 ? "UNSELECTED" : new[] { "TOP", "JUNGLE", "UTILITY", "FILL" }[i - 1], ["secondPositionPreference"] = i is 0 or 4 ? "UNSELECTED" : "MIDDLE" }).ToArray());
 JsonObject Session(string ph)
 {
+    cards = [];
     JsonNode Act(int id, int cell, string type, int champ, bool done, bool prog) => new JsonObject { ["id"] = id, ["actorCellId"] = cell, ["type"] = type, ["championId"] = champ, ["completed"] = done, ["isInProgress"] = prog, ["isAllyAction"] = cell < 5 };
     JsonNode P(int cell) => Act(10 + cell, cell, "pick", 0, false, false);
     JsonNode Sw(int id, int cell, string st) => new JsonObject { ["id"] = id, ["cellId"] = cell, ["state"] = st };
@@ -132,6 +133,16 @@ app.Run(async c =>
             case "friend": team = new JsonArray(new[] { ("p0", 64), ("p1", 103), ("x1", 51) }.Select(x => (JsonNode)new JsonObject { ["puuid"] = x.Item1, ["championId"] = x.Item2 }).ToArray()); break;
             case "home": phase = "None"; lobby = null; session = null; started = default; break;
             case "loading": phase = "InProgress"; session = null; started = default; break;
+            case "mayhem": case "aramcards": case "two": // gerçek günlükteki gibi: 3 kart, 15 sn, herkes aynı anda
+                phase = "ChampSelect"; session = Session("BAN_PICK"); session["queueId"] = p.EndsWith("mayhem") ? 2400 : 450; session["timer"] = Timer("BAN_PICK", 15000);
+                session["actions"] = new JsonArray(new JsonArray(Enumerable.Range(0, 5).Select(i => (JsonNode)new JsonObject { ["id"] = 10 + i, ["actorCellId"] = i, ["type"] = "pick", ["championId"] = 0, ["completed"] = false, ["isInProgress"] = true, ["isAllyAction"] = true }).ToArray()));
+                foreach (var k in new[] { "benchEnabled", "allowSubsetChampionPicks", "allowRerolling" }) session[k] = true; session["rerollsRemaining"] = 0; session["pickOrderSwaps"] = new JsonArray(); session["positionSwaps"] = new JsonArray();
+                foreach (var x in session["myTeam"].AsArray()) { x["assignedPosition"] = ""; x["championPickIntent"] = 0; }
+                cards = p.EndsWith("two") ? [103, 268] : [887, 103, 72]; break;
+            case "others": // takım arkadaşları seçer, bıraktıkları sıraya düşer
+                foreach (var (cell, ch, left) in new[] { (1, 74, new[] { 131 }), (0, 29, [895]), (4, 9, [427, 127]), (3, 875, [83, 233]) }) { Finish(cell, ch); foreach (var x in left) session["benchChampions"].AsArray().Add(new JsonObject { ["championId"] = x, ["isPriority"] = false }); }
+                break;
+            case "final": session["timer"] = Timer("FINALIZATION", 30000); session["trades"] = JsonNode.Parse("[{\"id\":50,\"cellId\":0,\"state\":\"AVAILABLE\"},{\"id\":51,\"cellId\":1,\"state\":\"AVAILABLE\"}]"); break;
             case "aram": phase = "ChampSelect"; session = Session("BAN_PICK"); session["queueId"] = 450; session["actions"] = new JsonArray(); session["benchEnabled"] = true; session["benchChampions"] = new JsonArray(new JsonObject { ["championId"] = 99 }, new JsonObject { ["championId"] = 22 }); session["allowRerolling"] = true; session["rerollsRemaining"] = 1; Me()["championId"] = 103; Me()["selectedSkinId"] = 103000; break;
         }
         await c.Response.WriteAsync(string.Join("\n", log)); return;
@@ -233,6 +244,7 @@ app.Run(async c =>
             case "POST /lol-matchmaking/v1/ready-check/decline": ready["playerResponse"] = "Declined"; code = 204; break;
             case "GET /lol-champ-select/v1/session": if (session is null) Fail(404, "No active delegate"); else res = session; break;
             case "GET /lol-champ-select/v1/pickable-champion-ids": res = new JsonArray(champs.AsArray().Select(x => (int)x["id"]).Where(i => i > 0 && i < 3000).Select(i => (JsonNode)i).ToArray()); break;
+            case "GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list": if (session is null || cards.Length == 0) Fail(404, "No pickable subset"); else res = new JsonArray(cards.Select(i => (JsonNode)i).ToArray()); break;
             case "GET /lol-champ-select/v1/disabled-champion-ids": res = new JsonArray(266); break;
             case "GET /lol-champ-select/v1/bannable-champion-ids": res = new JsonArray(-1); break; // gerçek istemci "hepsi" için böyle diyor
             case "GET /lol-champ-select/v1/skin-carousel-skins":
@@ -254,7 +266,7 @@ app.Run(async c =>
             case "GET /lol-match-history/v1/products/lol/current-summoner/matches": res = new JsonObject { ["games"] = new JsonObject { ["games"] = new JsonArray(Enumerable.Range(0, 20).Select(i => (JsonNode)Game(i, false)).ToArray()) } }; break;
             case "POST /lol-lobby-team-builder/champ-select/v1/session/quit": if (session?["isCustomGame"] is null) Fail(400, "Current champ select does not allow quitting"); else { session = null; phase = "Lobby"; code = 204; } break;
             case "POST /process-control/v1/process/quit": closed = true; File.Delete(lockfile); code = 204; break;
-            case "GET /lol-gameflow/v1/session": res = new JsonObject { ["map"] = new JsonObject { ["name"] = "Sihirdar Vadisi", ["gameMode"] = "CLASSIC", ["assets"] = new JsonObject { ["ready-check-background"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/ready-check-background.png", ["game-select-icon-hover"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/game-select-icon-hover.png", ["game-select-icon-default"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/game-select-icon-default.png" } }, ["gameData"] = new JsonObject { ["queue"] = new JsonObject { ["id"] = 450, ["type"] = "RANKED_SOLO_5x5", ["numPlayersPerTeam"] = 5 }, ["teamOne"] = foes.DeepClone(), ["teamTwo"] = team.DeepClone() } }; break;
+            case "GET /lol-gameflow/v1/session": res = new JsonObject { ["map"] = new JsonObject { ["properties"] = new JsonObject { ["suppressRunesMasteriesPerks"] = (int?)session?["queueId"] == 2400 }, ["name"] = "Sihirdar Vadisi", ["gameMode"] = "CLASSIC", ["assets"] = new JsonObject { ["ready-check-background"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/ready-check-background.png", ["game-select-icon-hover"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/game-select-icon-hover.png", ["game-select-icon-default"] = "lol-game-data/assets/content/src/leagueclient/gamemodeassets/classic_sru/img/game-select-icon-default.png" } }, ["gameData"] = new JsonObject { ["queue"] = new JsonObject { ["id"] = 450, ["type"] = "RANKED_SOLO_5x5", ["numPlayersPerTeam"] = 5 }, ["teamOne"] = foes.DeepClone(), ["teamTwo"] = team.DeepClone() } }; break;
             case "GET /lol-perks/v1/inventory": res = new JsonObject { ["canAddCustomPage"] = canAdd }; break;
             case "POST /lol-perks/v1/pages": if (!canAdd) { Fail(400, "Max pages reached"); break; } var np = body.DeepClone(); np["id"] = nextPage++; np["isEditable"] = true; np["isValid"] = true; np["current"] = false; pages.Add(np); res = np; break;
             case "PUT /lol-perks/v1/currentpage": foreach (var x in pages) x["current"] = (int)x["id"] == (int)body; code = 204; break;
@@ -291,10 +303,11 @@ app.Run(async c =>
                     if (lockIn && !(bool)a["isInProgress"]) { Fail(500, "not in progress"); break; }
                     a["championId"] = (int)body["championId"];
                     if ((string)a["type"] == "pick") Me()["championPickIntent"] = (int)body["championId"];
-                    if (lockIn && !stuck) { a["completed"] = true; a["isInProgress"] = false; if ((string)a["type"] == "pick") { int ch = (int)a["championId"]; Me()["championId"] = ch; Me()["selectedSkinId"] = ch * 1000; session["timer"] = Timer("FINALIZATION", 30000); } }
+                    if (lockIn && cards.Length > 0 && !cards.Contains((int)body["championId"])) { Fail(500, "not in subset"); break; }
+                    if (lockIn && !stuck) { foreach (var x in cards.Where(x => x != (int)body["championId"])) session["benchChampions"].AsArray().Add(new JsonObject { ["championId"] = x, ["isPriority"] = false }); a["completed"] = true; a["isInProgress"] = false; if ((string)a["type"] == "pick") { int ch = (int)a["championId"]; Me()["championId"] = ch; Me()["selectedSkinId"] = ch * 1000; if (cards.Length == 0) session["timer"] = Timer("FINALIZATION", 30000); } }
                     code = 204;
                 }
-                else if (p.StartsWith("/lol-champ-select/v1/session/bench/swap/")) { int old = (int)Me()["championId"]; Me()["championId"] = int.Parse(s[^1]); var bn = session["benchChampions"].AsArray(); bn.Remove(bn.First(x => (int)x["championId"] == int.Parse(s[^1]))); bn.Add(new JsonObject { ["championId"] = old }); code = 204; }
+                else if (p.StartsWith("/lol-champ-select/v1/session/bench/swap/")) { if (cards.Length > 0 && (string)session["timer"]["phase"] == "BAN_PICK" && !cards.Contains(int.Parse(s[^1]))) { Fail(500, "wait for finalization"); break; } int old = (int)Me()["championId"]; Me()["championId"] = int.Parse(s[^1]); var bn = session["benchChampions"].AsArray(); int at = bn.IndexOf(bn.First(x => (int)x["championId"] == int.Parse(s[^1]))); bn[at] = new JsonObject { ["championId"] = old }; code = 204; }
                 else if (p.StartsWith("/lol-perks/v1/pages/"))
                 {
                     var pg = pages.First(x => (int)x["id"] == int.Parse(s[^1]));

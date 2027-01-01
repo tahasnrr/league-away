@@ -25,7 +25,8 @@ public sealed class Lcu : IDisposable
     static readonly string[] Events =
     [
         "lol-gameflow_v1_gameflow-phase", "lol-champ-select_v1_session", "lol-matchmaking_v1_ready-check",
-        "lol-lobby_v2_lobby", "lol-lobby_v2_received-invitations", "lol-chat_v1_conversations", "lol-perks_v1_pages", "lol-perks_v1_currentpage"
+        "lol-lobby_v2_lobby", "lol-lobby_v2_received-invitations", "lol-chat_v1_conversations", "lol-perks_v1_pages", "lol-perks_v1_currentpage",
+        "lol-lobby-team-builder_champ-select_v1_subset-champion-list"
     ];
 
     Lcu(string lockText, string folder, int port, string password)

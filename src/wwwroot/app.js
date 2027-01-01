@@ -125,9 +125,9 @@ function transition(old) {
     picked = 0; pickedMode = now.mode; board = locking = false;
     if (now.mode === 'ban' || now.mode === 'pick') { buzz([200, 100, 200]); tab = 'champs'; $('q').value = ''; finding = false; document.querySelector('.reveal')?.remove(); }
   }
-  if (was) reveals(was, now);
+  if (was && !now.bench) reveals(was, now);
   if (incoming(now) && !incoming(was)) buzz([200, 100, 200]);
-  if (now.locked && was && !was.locked) { lockFx(now.champion, false); tab = 'runes'; }
+  if (now.locked && was && !was.locked) { lockFx(now.champion, false); if (!now.bench) tab = 'runes'; } // ARAM'da sıradaki iş sıradan değiştirmek
 }
 const buzz = p => { try { if (inApp) native({ cmd: 'buzz', strong: p.length > 3 }); else navigator.vibrate?.(p); } catch { /* desteklenmiyor */ } };
 
@@ -256,6 +256,7 @@ document.addEventListener('load', e => { if (e.target.classList?.contains('art')
 const ICON = {
   add: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c.7-4 3.200-6 7-6 1.500 0 2.800.3 3.900.9M18.500 14v7M15 17.500h7"/></svg>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', champs: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/>',
+  spells: '<path d="M13.500 3L5.500 13.500H11L10 21l8.500-11H13z"/>',
   runes: '<path d="M12 3l7 9-7 9-7-9z"/><path d="M12 8.500l2.700 3.500-2.700 3.500L9.300 12z"/>', skins: '<path d="M8 4l4 2.500L16 4l5 4-2.500 3.500L17 10.500V20H7v-9.500l-1.500 1L3 8z"/>'
 };
 const COLOR = { 8000: '#e0bd78', 8100: '#ee5a5a', 8200: '#9fa8ff', 8300: '#4fc3d6', 8400: '#8fd67c' };
@@ -269,11 +270,11 @@ function render() {
   const c = cs();
   const usable = online && !needPair;
   const gaming = !c && S.connected && ['GameStart', 'InProgress'].includes(S.phase); // oyunda süre ve profil
-  const tabs = c ? [['champs', 'Şampiyon'], ['runes', 'Rünler'], ['skins', 'Kostüm']] : [['play', 'Oyna']]; // seçim dışında tek sayfa var, alt çubuk gerekmez
+  const tabs = c ? [['champs', 'Şampiyon'], ['runes', c.noRunes ? 'Büyüler' : 'Rünler'], ['skins', 'Kostüm']] : [['play', 'Oyna']]; // seçim dışında tek sayfa var, alt çubuk gerekmez
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
   const shown = usable ? tab : 'play', at = tabs.findIndex(t => t[0] === shown);
   $('head').hidden = usable && gaming && !view;
-  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" data-k="${k}" class="${k === tab ? 'on' : ''}" aria-label="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg></button>`).join('') + `<i style="transform:translate3d(${at * 100}%,0,0)"></i>`);
+  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" data-k="${k}" class="${k === tab ? 'on' : ''}" aria-label="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k === 'runes' && c.noRunes ? 'spells' : k]}</svg></button>`).join('') + `<i style="transform:translate3d(${at * 100}%,0,0)"></i>`);
   for (const k of ['play', 'champs', 'runes', 'skins']) $(k).hidden = k !== shown;
   const inPlay = usable && shown === 'play' && S.connected, game = inPlay && gaming && !view;
   $('bg').className = game ? 'game' : '';
@@ -321,7 +322,7 @@ function backdrop(src) {
 function headline(c) {
   if (c.phase === 'GAME_STARTING') return ['Oyun başlıyor', ''];
   if (c.mode === 'ban') return ['Yasaklama sende', 'ban'];
-  if (c.mode === 'pick') return ['Seçim sende', 'pick'];
+  if (c.mode === 'pick') return [c.cards ? 'Kartını seç' : 'Seçim sende', 'pick'];
   if (c.locked) return [`${by.champ[c.champion]?.name || 'Şampiyon'} hazır`, ''];
   const n = c.myTeam.find(p => p.me)?.order;
   if (c.next) return ['Sıradaki sensin', ''];
@@ -744,10 +745,10 @@ const pillShrink = v => { if (v !== pillSmall) { pillSmall = v; $('pill').classL
 function renderPill(c, shown) {
   const g = $('pill');
   if (!c) { finding = pillSmall = false; g.className = ''; return; }
-  const rune = shown === 'runes', full = rune && draft && complete(draft), sel = choice(c);
-  const find = !rune && c.mode !== 'done'; // kilitledikten sonra aranacak bir şey yok
+  const rune = shown === 'runes' && !c.noRunes, full = rune && draft && complete(draft), sel = choice(c);
+  const find = !rune && c.mode !== 'done' && !c.bench; // kilitledikten sonra aranacak bir şey yok
   if (!find) finding = false;
-  const ready = rune ? full : (c.mode === 'pick' || c.mode === 'ban') && by.champ[sel] && !blocked(c).has(sel);
+  const ready = rune ? full : (c.mode === 'pick' || c.mode === 'ban') && !c.cards && by.champ[sel] && !blocked(c).has(sel);
   // gizlenen tuş eski hâliyle solsun diye içeriği yalnızca görünürken yenilenir
   if (rune) put($('pleft'), `<button data-save ${full && runeChamp ? '' : 'disabled'} aria-label="Rünü kaydet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 4h11v16L12 15.500 6.500 20z"/></svg></button>`);
   else if (find) put($('pleft'), `<button data-find class="${$('q').value ? 'on' : ''}" aria-label="Şampiyon ara"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg></button>`);
@@ -764,16 +765,27 @@ document.querySelector('main').addEventListener('scroll', e => { // seçim ekran
   if (pillMove > 14) pillShrink(true); else if (pillMove < -14 && y < end - 2) pillShrink(false);
 }, { passive: true });
 function choice(c) { return picked || c.selected; }
+/** ARAM: sana gelen kartlar. Bilgisayardaki gibi dokununca seçilir; üç kart gelirse sonuncusu şanslı karttır. */
+function dealt(c) {
+  if (!c.cards.length) return empty('Kartların geliyor', '');
+  return `<div class="deal${locking ? ' wait' : ''}" data-k="deal">${c.cards.map((id, i) => `<button class="dcard${i === 2 ? ' lucky' : ''}${id === picked ? ' on' : ''}" data-k="d${id}" style="--i:${i}" data-deal="${id}" ${locking ? 'disabled' : ''}><img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt=""><b>${esc(by.champ[id]?.name || 'Rastgele')}</b></button>`).join('')}</div>`;
+}
+/** ARAM: bilgisayarda yukarıda duran boştaki şampiyonlar, ortada eşit sıralar hâlinde. */
+function spare(c) {
+  const n = c.bench?.length, can = new Set(c.pickable || []), early = id => c.cards && !c.cards.includes(id); // herkes seçene kadar yalnızca kendi kartların alınır
+  const roll = c.rerolls > 0 ? `<button class="big alt roll" data-k="roll" data-do="reroll">Zar at (${c.rerolls})</button>` : '';
+  if (!n) return empty('Boşta şampiyon yok', '', roll);
+  return `<div class="spare" data-k="spare" style="--n:${n < 4 ? n : Math.ceil(n / 2)}">${c.bench.map(id => `<button class="champ" data-k="b${id}" data-bench="${id}" ${early(id) || can.size && !can.has(id) ? 'disabled' : ''}><span class="pic">${champImg(id)}</span><span class="n">${esc(by.champ[id]?.name)}</span></button>`).join('')}</div>${c.cards ? '<p class="muted hint" data-k="hint">Herkes seçince açılır</p>' : ''}${roll}`;
+}
 function renderChamps(c) {
   if (!c) return;
   if (!D) { put($('grid'), ''); return; }
   const ban = c.mode === 'ban';
   $('champs').className = ban ? 'ban-mode' : '';
-  const benchOn = Array.isArray(c.bench);
-  put($('bench'), benchOn ? `<div class="gap"></div><div class="grid">${c.bench.map(id =>
-    `<button class="champ" data-k="b${id}" data-bench="${id}"><span class="pic">${champImg(id)}</span><span class="n">${esc(by.champ[id]?.name)}</span></button>`).join('') || ''}</div>
-    ${c.rerolls > 0 ? `<button class="big alt" style="margin:14px 0" data-do="reroll">Zar at (${c.rerolls})</button>` : ''}` : '');
-  const done = c.mode === 'done'; if (done) board = false;
+  const aram = (c.bench || c.cards) && !board; if (aram) $('champs').className = 'mid';
+  put($('bench'), aram ? c.cards && c.mode === 'pick' ? dealt(c) : spare(c) : '');
+  if (aram) return put($('grid'), '');
+  const done = c.mode === 'done'; if (done && !c.bench) board = false;
   if (done || board) return put($('grid'), teamBoard(c));
   const pool = new Set((ban ? c.bannable : c.pickable) || []);
   const gone = blocked(c), q = norm($('q').value), sel = choice(c);
@@ -823,6 +835,8 @@ async function loadSuggestions(c) {
 function renderRunes(c) {
   const el = $('runes');
   if (!D) return put(el, empty('Rünler henüz yok', 'Bilgisayarda LoL’ü aç.'));
+  el.className = c?.noRunes ? 'mid' : '';
+  if (c?.noRunes) { if (spellOpen < 0) spellOpen = 0; return put(el, `<div class="justspells" data-k="js">${spells(c)}${spellPick(c)}</div>`); }
   ensureDraft(c); loadSuggestions(c);
   const d = draft, now = { primary: d.primary, sub: d.sub, perks: flat(d) };
   const rune = (id, attr, on, cls = '') => `<button class="rune ${cls} ${on ? 'on' : ''}" ${attr} aria-pressed="${on}" aria-label="${esc(by.perk[id]?.name)}"><img src="${img(by.perk[id]?.iconPath)}" alt=""></button>`;
@@ -993,11 +1007,12 @@ document.body.addEventListener('click', async e => {
   }
   if (d.mate) return swapSheet(+d.mate);
   if (d.swap) return act('swap', { kind: d.kind, id: +d.swap, act: d.act });
-  if (d.board !== undefined && c) { if (tab !== 'champs') { tab = 'champs'; board = c.mode !== 'done'; } else board = !board; finding = false; document.querySelector('main').scrollTop = 0; return render(); }
+  if (d.board !== undefined && c) { if (tab !== 'champs') { tab = 'champs'; board = c.mode !== 'done' || !!c.bench; } else board = !board; finding = false; document.querySelector('main').scrollTop = 0; return render(); }
   if (b.closest('#pright') && !$('pill').classList.contains('right')) return; // kaybolurken dokunulan tik sayılmaz
   if (d.lock !== undefined && c) return lockIn(c);
   if (d.native) return native({ cmd: d.native });
   if (d.bench) return act('bench', { id: +d.bench });
+  if (d.deal && c) { if (locking) return; picked = +d.deal; await lockIn(c); if (!locking) { picked = 0; render(); } return; }
   if (d.skin) {
     peek = b.classList.contains('dot') ? +d.skin : 0; render(); fitLook();
     if (d.card) {
