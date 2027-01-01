@@ -256,7 +256,6 @@ document.addEventListener('load', e => { if (e.target.classList?.contains('art')
 const ICON = {
   add: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c.7-4 3.200-6 7-6 1.500 0 2.800.3 3.900.9M18.500 14v7M15 17.500h7"/></svg>',
   play: '<path d="M7 4.5v15l12-7.5z"/>', champs: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/>',
-  spells: '<path d="M13.500 3L5.500 13.500H11L10 21l8.500-11H13z"/>',
   runes: '<path d="M12 3l7 9-7 9-7-9z"/><path d="M12 8.500l2.700 3.500-2.700 3.500L9.300 12z"/>', skins: '<path d="M8 4l4 2.500L16 4l5 4-2.500 3.500L17 10.500V20H7v-9.500l-1.500 1L3 8z"/>'
 };
 const COLOR = { 8000: '#e0bd78', 8100: '#ee5a5a', 8200: '#9fa8ff', 8300: '#4fc3d6', 8400: '#8fd67c' };
@@ -270,11 +269,11 @@ function render() {
   const c = cs();
   const usable = online && !needPair;
   const gaming = !c && S.connected && ['GameStart', 'InProgress'].includes(S.phase); // oyunda süre ve profil
-  const tabs = c ? [['champs', 'Şampiyon'], ['runes', c.noRunes ? 'Büyüler' : 'Rünler'], ['skins', 'Kostüm']] : [['play', 'Oyna']]; // seçim dışında tek sayfa var, alt çubuk gerekmez
+  const tabs = c ? [['champs', 'Şampiyon'], ['runes', 'Rünler'], ['skins', 'Kostüm']].filter(t => t[0] !== 'runes' || !c.noRunes) : [['play', 'Oyna']]; // seçim dışında tek sayfa var, alt çubuk gerekmez
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
   const shown = usable ? tab : 'play', at = tabs.findIndex(t => t[0] === shown);
   $('head').hidden = usable && gaming && !view;
-  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" data-k="${k}" class="${k === tab ? 'on' : ''}" aria-label="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k === 'runes' && c.noRunes ? 'spells' : k]}</svg></button>`).join('') + `<i style="transform:translate3d(${at * 100}%,0,0)"></i>`);
+  if (usable && c) put($('tabs'), tabs.map(([k, n]) => `<button data-tab="${k}" data-k="${k}" class="${k === tab ? 'on' : ''}" aria-label="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg></button>`).join('') + `<i style="transform:translate3d(${at * 100}%,0,0)"></i>`);
   for (const k of ['play', 'champs', 'runes', 'skins']) $(k).hidden = k !== shown;
   const inPlay = usable && shown === 'play' && S.connected, game = inPlay && gaming && !view;
   $('bg').className = game ? 'game' : '';
@@ -745,7 +744,7 @@ const pillShrink = v => { if (v !== pillSmall) { pillSmall = v; $('pill').classL
 function renderPill(c, shown) {
   const g = $('pill');
   if (!c) { finding = pillSmall = false; g.className = ''; return; }
-  const rune = shown === 'runes' && !c.noRunes, full = rune && draft && complete(draft), sel = choice(c);
+  const rune = shown === 'runes', full = rune && draft && complete(draft), sel = choice(c);
   const find = !rune && c.mode !== 'done' && !c.bench; // kilitledikten sonra aranacak bir şey yok
   if (!find) finding = false;
   const ready = rune ? full : (c.mode === 'pick' || c.mode === 'ban') && !c.cards && by.champ[sel] && !blocked(c).has(sel);
@@ -783,7 +782,7 @@ function renderChamps(c) {
   const ban = c.mode === 'ban';
   $('champs').className = ban ? 'ban-mode' : '';
   const aram = (c.bench || c.cards) && !board; if (aram) $('champs').className = 'mid';
-  put($('bench'), aram ? c.cards && c.mode === 'pick' ? dealt(c) : spare(c) : '');
+  put($('bench'), aram ? (c.cards && c.mode === 'pick' ? dealt(c) : spare(c)) + `<div class="under" data-k="under">${spells(c)}${spellPick(c)}</div>` : ''); // yer bol: büyüler burada, rün sayfasında değil
   if (aram) return put($('grid'), '');
   const done = c.mode === 'done'; if (done && !c.bench) board = false;
   if (done || board) return put($('grid'), teamBoard(c));
@@ -835,8 +834,6 @@ async function loadSuggestions(c) {
 function renderRunes(c) {
   const el = $('runes');
   if (!D) return put(el, empty('Rünler henüz yok', 'Bilgisayarda LoL’ü aç.'));
-  el.className = c?.noRunes ? 'mid' : '';
-  if (c?.noRunes) { if (spellOpen < 0) spellOpen = 0; return put(el, `<div class="justspells" data-k="js">${spells(c)}${spellPick(c)}</div>`); }
   ensureDraft(c); loadSuggestions(c);
   const d = draft, now = { primary: d.primary, sub: d.sub, perks: flat(d) };
   const rune = (id, attr, on, cls = '') => `<button class="rune ${cls} ${on ? 'on' : ''}" ${attr} aria-pressed="${on}" aria-label="${esc(by.perk[id]?.name)}"><img src="${img(by.perk[id]?.iconPath)}" alt=""></button>`;
@@ -854,7 +851,7 @@ function renderRunes(c) {
   put(el, `
     <div class="who">${champ ? champImg(runeChamp) : ''}<div><b>${champ ? esc(champ.name) : 'Rünler'}</b></div>
       ${c ? '' : `<button class="link" data-champpick>${champ ? 'Değiştir' : 'Şampiyon seç'}</button>`}
-      ${loaded ? `<button class="bin" data-k="bin" data-del="${esc(loaded.id)}" aria-label="Kaydı sil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/></svg></button>` : ''}${c ? spells(c) : ''}</div>${c ? spellPick(c) : ''}
+      ${loaded ? `<button class="bin" data-k="bin" data-del="${esc(loaded.id)}" aria-label="Kaydı sil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5"/></svg></button>` : ''}${c && !c.bench ? spells(c) : ''}</div>${c && !c.bench ? spellPick(c) : ''}
     ${chips ? `<div class="chips">${chips}</div>` : ''}
     <div class="gap"></div>${styles(D.styles.map(s => s.id), d.primary, 'data-primary')}
     <div class="tree" style="--c:${COLOR[d.primary]}">${runeRows(d.primary).map((r, i) => `<div class="row">${r.perks.map(p => rune(p, `data-main="${i}" data-p="${p}"`, d.main[i] === p, i ? '' : 'key')).join('')}</div>`).join('')}</div>
@@ -929,7 +926,8 @@ const spells = c => `<div class="spells" data-k="spells">${c.spells.map((id, i) 
 function spellPick(c) {
   if (spellOpen < 0) return '';
   const mode = D.queues.find(q => q.id === c.queueId)?.gameMode || 'CLASSIC';
-  return `<div class="pop" data-k="pop">${D.spells.filter(s => (s.gameModes || []).includes(mode)).map(s => `<button data-spell="${s.id}" class="${c.spells[spellOpen] === s.id ? 'on' : ''}">${spellPic(s.id)}</button>`).join('')}</div>`;
+  const list = D.spells.filter(s => (s.gameModes || []).includes(mode));
+  return `<div class="pop" data-k="pop" style="--k:${Math.ceil(list.length / 2)}">${list.map(s => `<button data-spell="${s.id}" class="${c.spells[spellOpen] === s.id ? 'on' : ''}">${spellPic(s.id)}</button>`).join('')}</div>`;
 }
 
 // ---------- alt pencere ----------
