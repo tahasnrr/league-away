@@ -59,6 +59,17 @@ var log = new ConcurrentQueue<string>();
 JsonObject Page(int id, string name, int p, int s, int[] ids) => new()
 { ["id"] = id, ["name"] = name, ["current"] = true, ["isEditable"] = true, ["isValid"] = true, ["primaryStyleId"] = p, ["subStyleId"] = s, ["selectedPerkIds"] = new JsonArray(ids.Select(i => (JsonNode)i).ToArray()) };
 
+JsonArray asked = null; JsonNode quickSaved = null;
+JsonArray Ban(string code, params int[] who) => new(new JsonObject { ["restrictionCode"] = code, ["restrictionArgs"] = new JsonObject(), ["summonerIds"] = new JsonArray(who.Select(i => (JsonNode)i).ToArray()), ["expiredTimestamp"] = 0 });
+JsonObject Slot(int champ, string pos, int skin, int s1, int s2, string perks) => new() { ["championId"] = champ, ["perks"] = perks, ["positionPreference"] = pos, ["skinId"] = skin, ["spell1"] = s1, ["spell2"] = s2 };
+const string Perks = "{\"perkIds\":[8112,8139,8138,8135,8304,8345,5008,5008,5001],\"perkStyle\":8100,\"perkSubStyle\":8300}";
+void Judge() // Tam Gaz: gerçek günlükte görülen engeller
+{
+    var sl = lobby["localMember"]["playerSlots"].AsArray(); var sc = lobby["scarcePositions"].AsArray().Select(x => (string)x).ToList(); lobby.Remove("restrictions");
+    string bad = sl.Count < 2 ? "QPInvalidNumberOfPlayerSlotsRestriction" : sl.Any(x => (int)x["championId"] == 0) ? "QPInvalidChampionSelectionRestriction" : !sl.Any(x => sc.Contains((string)x["positionPreference"])) ? "QPPlayerScarcePositionCoverageRestriction" : null;
+    lobby["canStartActivity"] = bad is null; if (bad is not null) lobby["restrictions"] = Ban(bad, 900);
+}
+
 JsonArray Members(int n) => new(Enumerable.Range(0, n).Reverse().Select(i => (JsonNode)new JsonObject { ["puuid"] = "p" + i, ["summonerId"] = 900 + i, ["summonerName"] = "", ["summonerIconId"] = 29, ["summonerLevel"] = 30, ["isLeader"] = i == 0, ["firstPositionPreference"] = i == 0 ? "UNSELECTED" : new[] { "TOP", "JUNGLE", "UTILITY", "FILL" }[i - 1], ["secondPositionPreference"] = i is 0 or 4 ? "UNSELECTED" : "MIDDLE" }).ToArray());
 JsonObject Session(string ph)
 {
@@ -107,6 +118,20 @@ app.Run(async c =>
             case "invite": invites.Add(new JsonObject { ["invitationId"] = Guid.NewGuid().ToString(), ["fromSummonerId"] = 72, ["fromSummonerName"] = "", ["state"] = "Pending", ["canAcceptInvitation"] = true, ["gameConfig"] = new JsonObject { ["queueId"] = 440, ["gameMode"] = "CLASSIC" } }); break;
             case "reopen": closed = false; phase = "None"; session = null; lobby = null; File.WriteAllText(lockfile, $"LeagueClient:1235:{port}:{pass}:https"); break;
             case "junk": junk = true; break;
+            // lobi uyarıları: derece farkı (kayıtta), aynısı (yalnızca sorulunca), aynı koridor, öncelikli koridor zorunlu, arkadaş seçmedi
+            case "diff": case "diffask": case "same": case "force": case "idle": case "clear":
+                foreach (var k in new[] { "restrictions" }) lobby.Remove(k); asked = null; lobby["canStartActivity"] = p.EndsWith("clear"); foreach (var x in lobby["members"].AsArray()) if ((string)x["puuid"] == "p1") x["firstPositionPreference"] = p.EndsWith("same") ? "MIDDLE" : "TOP";
+                if (lobby["members"].AsArray().Count < 2) lobby["members"] = Members(2);
+                foreach (var x in lobby["members"].AsArray()) if ((string)x["puuid"] == "p0") foreach (var k in new[] { "firstPositionPreference", "secondPositionPreference" }) x[k] = (string)lobby["localMember"][k];
+                if (p.EndsWith("diff")) lobby["restrictions"] = Ban("TeamDivisionRestriction", 900, 901);
+                if (p.EndsWith("diffask")) asked = new JsonArray(new JsonObject { ["queueId"] = (int)lobby["gameConfig"]["queueId"], ["eligible"] = false, ["restrictions"] = Ban("TeamDivisionRestriction", 900, 901) });
+                if (p.EndsWith("force")) { lobby["gameConfig"]["shouldForceScarcePositionSelection"] = true; lobby["scarcePositions"] = new JsonArray("UTILITY", "JUNGLE"); }
+                if (p.EndsWith("idle")) lobby["members"].AsArray().First(x => (string)x["puuid"] == "p1")["firstPositionPreference"] = "UNSELECTED";
+                break;
+            case "qsolo": lobby["members"] = Members(1); Judge(); break;
+            case "qready": lobby["members"].AsArray().First(x => (string)x["puuid"] == "p1")["memberData"] = new JsonObject { ["isPlayerReady"] = "true" }; break;
+            case "qmember": lobby["localMember"]["isLeader"] = false; foreach (var x in lobby["members"].AsArray()) x["isLeader"] = (string)x["puuid"] == "p1"; break;
+            case "qempty": lobby["localMember"]["playerSlots"] = new JsonArray(); Judge(); break;
             case "late": session["timer"] = Timer("FINALIZATION", 2500); break;
             case "ready": phase = "ReadyCheck"; ready = new JsonObject { ["state"] = "InProgress", ["playerResponse"] = "None", ["timer"] = 1.0 }; break;
             case "planning": phase = "ChampSelect"; session = Session("PLANNING"); break;
@@ -194,7 +219,27 @@ app.Run(async c =>
                 }
                 int q = (int)body["queueId"];
                 lobby = new JsonObject { ["canStartActivity"] = q == 450, ["members"] = Members(q == 420 ? 1 : q == 440 ? 3 : 5), ["localMember"] = new JsonObject { ["puuid"] = "p0", ["isLeader"] = true, ["allowedInviteOthers"] = true, ["firstPositionPreference"] = "UNSELECTED", ["secondPositionPreference"] = "UNSELECTED" }, ["gameConfig"] = new JsonObject { ["queueId"] = q, ["showPositionSelector"] = q != 450, ["maxLobbySize"] = q == 420 ? 2 : 5 } };
+                if (q == 480)
+                {
+                    lobby["members"] = Members(2); lobby["gameConfig"]["showQuickPlaySlotSelection"] = true; lobby["gameConfig"]["showPositionSelector"] = false; lobby["gameConfig"]["gameMode"] = "SWIFTPLAY"; lobby["gameConfig"]["premadeSizeAllowed"] = true;
+                    lobby["scarcePositions"] = new JsonArray("UTILITY", "JUNGLE"); lobby["popularChampions"] = new JsonArray(157);
+                    lobby["localMember"]["playerSlots"] = new JsonArray(Slot(103, "MIDDLE", 103000, 14, 4, Perks), Slot(86, "TOP", 86000, 12, 4, Perks)); Judge();
+                }
                 res = lobby; break;
+            case "PUT /lol-lobby/v1/lobby/members/localMember/player-slots": if (body.AsArray().Count != 2) { Fail(400, "BAD_SLOTS"); break; } lobby["localMember"]["playerSlots"] = body.DeepClone(); Judge(); code = 204; break;
+            case "PUT /lol-lobby/v2/lobby/quickplayMemberData": lobby["localMember"]["memberData"] = body.DeepClone(); lobby["members"].AsArray().First(x => (string)x["puuid"] == "p0")["memberData"] = body.DeepClone(); code = 204; break;
+            case "POST /lol-lobby/v2/eligibility/party": res = asked ?? new JsonArray(); break;
+            case "GET /lol-settings/v1/account/champ-select": res = new JsonObject { ["schemaVersion"] = 1, ["data"] = new JsonObject { ["skins"] = new JsonObject { ["103"] = 103015 } } }; break;
+            case "GET /lol-settings/v2/account/LCUPreferences/lol-quick-play": res = quickSaved ?? new JsonObject { ["schemaVersion"] = 1, ["data"] = new JsonObject { ["slots"] = new JsonArray(), ["slotsByQueueId"] = new JsonObject { ["490"] = new JsonArray() } } }; break;
+            case "PUT /lol-settings/v2/account/LCUPreferences/lol-quick-play": quickSaved = body.DeepClone(); code = 204; break;
+            case "GET /lol-client-config/v3/client-config/operational.champions.globallyDisabledChampions": res = new JsonObject { ["SWIFTPLAY"] = new JsonArray(266) }; break;
+            case string x when x.StartsWith("GET /lol-champions/v1/inventories/900/480/"): res = new JsonArray(champs.AsArray().Where(k => (int)k["id"] is > 0 and < 3000).Select((k, i) => (JsonNode)new JsonObject { ["id"] = (int)k["id"], ["freeToPlay"] = i % 9 == 0, ["ownership"] = new JsonObject { ["owned"] = i % 4 != 1 || (int)k["id"] is 86 or 157, ["rental"] = new JsonObject { ["rented"] = false } } }).ToArray()); break;
+            case string x when x.StartsWith("GET /lol-champions/v1/inventories/900/champions/") && x.EndsWith("/skins"):
+                JsonObject Own(bool on) => new() { ["owned"] = on, ["rental"] = new JsonObject { ["rented"] = false } };
+                if (!x.Contains("/103/")) { int only = int.Parse(p.Split('/')[6]); res = new JsonArray(new JsonObject { ["id"] = only * 1000, ["name"] = "Ana", ["isBase"] = true, ["ownership"] = Own(false), ["splashPath"] = $"/lol-game-data/assets/v1/champion-splashes/{only}/{only}000.jpg", ["chromas"] = new JsonArray() }); break; }
+                res = new JsonArray(ahri["skins"].AsArray().Select((k, i) => (JsonNode)new JsonObject { ["id"] = (int)k["id"], ["name"] = (string)k["name"], ["isBase"] = i == 0, ["ownership"] = Own(i % 3 == 0), ["chromaPath"] = (string)k["chromaPath"], ["splashPath"] = (string)k["splashPath"], ["tilePath"] = (string)k["tilePath"],
+                    ["chromas"] = new JsonArray((k["chromas"]?.AsArray() ?? []).Select((ch, j) => (JsonNode)new JsonObject { ["id"] = (int)ch["id"], ["name"] = (string)ch["name"], ["chromaPath"] = (string)ch["chromaPath"], ["colors"] = ch["colors"].DeepClone(), ["ownership"] = Own(i % 3 == 0 && j < 3) }).ToArray()) }).ToArray()); break;
+            case string x when x.StartsWith("GET /lol-perks/v1/quick-play-selections/champion/"): res = JsonValue.Create(Perks.Replace("8112", "8128")); break;
             case "POST /lol-lobby/v1/lobby/custom/start-champ-select":
                 if (lobby?["gameConfig"]?["isCustom"] is null) { Fail(400, "NOT_CUSTOM"); break; }
                 phase = "ChampSelect"; session = Session("BAN_PICK"); session["actions"] = new JsonArray(new JsonArray(new JsonObject { ["id"] = 1, ["actorCellId"] = 2, ["type"] = "pick", ["championId"] = 0, ["completed"] = false, ["isInProgress"] = true, ["isAllyAction"] = true }));

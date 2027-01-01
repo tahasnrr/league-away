@@ -263,11 +263,6 @@ nav i::after{content:"";position:absolute;inset:5px;border-radius:27px;backgroun
 #toast.small{left:50%;right:auto;max-width:80vw;gap:7px;padding:5px 13px 5px 6px;border-radius:17px;font-size:13px;line-height:1.2;color:var(--text);background:rgba(22,27,62,.88);box-shadow:var(--edge);transform:translate(-50%,8px)}#toast.small img{width:24px;height:24px;padding:1px}
 #toast.show{opacity:1;transform:none}#toast.small.show{transform:translate(-50%,0)}#toast.bad{background:var(--ban)}
 
-#pickfx{position:fixed;left:0;right:0;top:32%;height:210px;z-index:25;pointer-events:none;overflow:hidden;background:var(--bg);box-shadow:0 0 60px 10px rgba(9,14,23,.9);animation:band .85s var(--ease) both}
-#pickfx>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;animation:zoom .85s var(--ease) both}
-#pickfx::before,#pickfx::after{content:"";position:absolute;z-index:2;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);animation:line .6s var(--ease) both}
-#pickfx::before{top:0}#pickfx::after{bottom:0;animation-direction:normal}
-#pickfx b .fxface{width:76px;height:76px}#pickfx b{display:flex;align-items:center;gap:16px;right:16px;position:absolute;z-index:2;left:22px;bottom:14px;font-size:42px;line-height:1;font-weight:800;text-shadow:0 3px 22px #000,0 0 4px #000;animation:name .5s .06s var(--ease) both}
 #lockfx{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:hidden;pointer-events:none;animation:lockout 1.25s both}
 #lockfx .fxface{width:112px;height:112px;border-radius:28px;margin:0 auto 14px;display:block}#lockfx>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;animation:zoom 1.25s var(--ease) both}
 #lockfx::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(9,14,23,.96) 86%)}
@@ -280,9 +275,6 @@ nav i::after{content:"";position:absolute;inset:5px;border-radius:27px;backgroun
 
 @keyframes drift{from{transform:scale(1.02)}to{transform:scale(1.12)}}
 @keyframes look{from{transform:scale(.6);opacity:0}}
-@keyframes band{0%{clip-path:inset(50% 0);transform:none}28%,62%{clip-path:inset(0);transform:none;opacity:1}100%{clip-path:inset(0);transform:translateY(-34dvh) scale(.72);opacity:0}}
-@keyframes line{from{transform:scaleX(0)}}
-@keyframes name{from{transform:translateX(-40px);opacity:0}}
 @keyframes hero{from{opacity:0;transform:scale(1.12)}}
 @keyframes fade{from{opacity:0}}
 @keyframes slide{from{opacity:0;transform:translateX(calc(var(--dir,1)*34px))}}
@@ -295,7 +287,7 @@ nav i::after{content:"";position:absolute;inset:5px;border-radius:27px;backgroun
 @keyframes zoom{from{transform:scale(1.25)}to{transform:scale(1.02)}}
 @keyframes lockout{0%{opacity:0}12%,78%{opacity:1}100%{opacity:0}}
 @keyframes cover{0%,100%{transform:scale(.86);opacity:.5}50%{transform:none;opacity:1}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}#lockfx{animation-duration:1.2s!important}#pickfx{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}#lockfx{animation-duration:1.2s!important}}
 
 @media(max-height:700px){section{padding-bottom:12px}.skin{height:29dvh}.map{height:18dvh}.maps{gap:11px;padding-top:4px}.mode{min-height:58px}nav{margin-bottom:calc(6px + var(--safe))}nav button{min-height:54px}.big{min-height:52px}#bar:not(:empty){padding:8px 16px}.self{margin-top:46px}.ready{padding-top:1vh}}
 .sheet:has([data-botsave]) .pickgrid{height:25dvh}
@@ -460,3 +452,22 @@ main:has(>section.mid:not([hidden])){display:flex}section.mid:not([hidden]){flex
 .under{margin-top:30px}.under .spells{display:flex;justify-content:center;gap:14px}.under .spells button{width:56px;height:56px;border-radius:17px}
 .under .pop{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;--b:50px;width:min(100%,calc(var(--k)*(var(--b) + 10px) + 19px));max-width:none;margin:14px auto 0}.under .pop button{width:var(--b);height:var(--b);border-radius:14px;overflow:hidden}.under .pop img{display:block;width:100%;height:100%}.under .pop .on{box-shadow:0 0 0 2.5px var(--gold),0 0 16px -2px var(--gold)}
 @media(max-height:700px){.spare{--w:min(66px,calc((100vw - 32px - (var(--n) - 1)*13px)/var(--n)));row-gap:9px}.under{margin-top:13px}.under .spells button{width:48px;height:48px}.under .pop{--b:44px;padding:10px;margin-top:10px}#champs .hint{margin-top:14px}.roll{margin-top:16px}.dcard{flex-basis:128px}}
+/* Tam Gaz: lobideki iki seçim, seçim ekranının başlığı ve sıraya giremezsin uyarısı */
+.star{width:13px;height:13px;fill:var(--gold);filter:drop-shadow(0 1px 3px #000)}
+.rolebar button{position:relative}.rolebar .star{position:absolute;top:5px;right:calc(50% - 22px)}
+.duo{position:relative;display:flex;justify-content:center;gap:12px;width:100%;max-width:400px;margin-top:18px}
+.qcard{position:relative;flex:1;max-width:200px;min-width:0;height:clamp(132px,22dvh,216px);border-radius:24px;overflow:hidden;background:var(--glass);box-shadow:var(--edge),0 16px 34px -14px #000;text-align:left}
+.qcard::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);pointer-events:none}
+.qcard>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}.qcard>.soft{filter:blur(12px);transform:scale(1.2)}
+.qcard>i{position:absolute;inset:0 0 34px;display:grid;place-items:center;font:300 44px/1 system-ui;color:var(--gold)}
+.qpos{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:5px;filter:drop-shadow(0 1px 5px #000)}.qpos>img{width:30px;height:30px}.qpos .star{width:16px;height:16px}
+.qinfo{position:absolute;inset:auto 0 0;padding:46px 12px 12px;background:linear-gradient(transparent,rgba(6,9,24,.94))}
+.qinfo b{display:block;font-size:17px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qinfo>span{display:flex;align-items:center;gap:6px;height:28px;margin-top:5px}.qinfo>span img{width:25px;height:25px;border-radius:7px}.qinfo>span .key{width:30px;height:30px;margin-left:-4px;border-radius:0}
+.qswap{position:absolute;z-index:2;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;display:grid;place-items:center;background:rgba(38,45,98,.9);box-shadow:var(--edge),0 6px 18px -4px #000}.qswap svg{width:24px;height:24px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lobby:has(.duo) .self{margin-top:clamp(26px,4.4dvh,58px)}.lobby:has(.duo) .self .medal{--d:clamp(46px,7.4dvh,76px)}.lobby:has(.duo) .self b{margin-top:clamp(12px,2.3dvh,28px);font-size:20px}.lobby:has(.duo) .party{margin-top:clamp(12px,2.4dvh,30px)}
+.prio{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:12px;font-size:14.5px;color:#ffe9bd;text-shadow:0 1px 6px #000}.prio>img{width:23px;height:23px}
+.mate{position:relative}.mate .rdy{position:absolute;z-index:2;right:calc(50% - 38px);top:-6px;width:24px;height:24px;margin:0;border-radius:50%;place-items:center;display:grid;background:#12352f;box-shadow:0 0 0 1.5px var(--go)}.mate .rdy svg{width:15px;height:15px;fill:none;stroke:var(--go);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#bar:has(.warn){flex-wrap:wrap}.warn{flex:1 0 100%;display:flex;align-items:center;gap:11px;padding:11px 16px;border-radius:20px;background:rgba(58,42,20,.82);box-shadow:inset 0 0 0 1px rgba(226,190,116,.45);color:#ffe9bd;font-size:15px;line-height:1.3;animation:rise .3s var(--ease) both}.warn svg{flex:none;width:24px;height:24px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.quick .back{position:static;flex:none;width:44px;height:44px}.quick .rolebar{margin:12px auto 0}
+@media(max-height:700px){.lobby:has(.duo) .self{display:none}.duo{margin-top:26px}.qcard{height:25dvh}.qinfo>span{height:24px;margin-top:3px}.qinfo b{font-size:16px}.qinfo{padding-bottom:9px}.prio{margin-top:7px}.lobby:has(.duo) .mate .medal{--d:40px}#bar .warn{padding:8px 14px;font-size:14px}.quick .rolebar button{height:44px}}

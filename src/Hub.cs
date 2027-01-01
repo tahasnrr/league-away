@@ -234,6 +234,7 @@ public sealed partial class Hub(Store store)
             p["leader"] = B(m, "isLeader");
             p["first"] = S(m, "firstPositionPreference");
             p["second"] = S(m, "secondPositionPreference");
+            p["ready"] = Ready(m);
             list.Add(p);
             if (S(m, "puuid") is { Length: > 0 } id && !B(p, "me") && S(p, "name").Length > 0) mates[id] = new JsonObject { ["name"] = S(p, "name"), ["icon"] = I(p, "icon") };
         }
@@ -298,7 +299,7 @@ public sealed partial class Hub(Store store)
                     ["queueId"] = I(cfg, "queueId"),
                     ["custom"] = B(cfg, "isCustom"),
                     ["practice"] = S(cfg, "gameMode") == "PRACTICETOOL",
-                    ["positions"] = B(cfg, "showPositionSelector"),
+                    ["positions"] = B(cfg, "showPositionSelector") && !B(cfg, "showQuickPlaySlotSelection"),
                     ["slots"] = B(cfg, "showQuickPlaySlotSelection"),
                     ["members"] = (lobby["members"] as JsonArray)?.Count ?? 1,
                     ["maxMembers"] = I(cfg, "maxLobbySize"),
@@ -306,6 +307,11 @@ public sealed partial class Hub(Store store)
                     ["canStart"] = B(lobby, "canStartActivity"),
                     ["first"] = S(me, "firstPositionPreference"),
                     ["second"] = S(me, "secondPositionPreference"),
+                    ["scarce"] = lobby["scarcePositions"]?.DeepClone(), // LoL'ün "öncelikli" dediği, az seçilen koridorlar
+                    ["force"] = B(cfg, "shouldForceScarcePositionSelection"),
+                    ["ready"] = Ready(me),
+                    ["block"] = phase == "Lobby" ? await Blocker(lcu, lobby) : null,
+                    ["quick"] = phase == "Lobby" && B(cfg, "showQuickPlaySlotSelection") ? await QuickState(lcu, lobby) : null,
                     ["party"] = await Party(lcu, lobby),
                     ["chat"] = await LobbyChat(lcu, lobby)
                 };
@@ -719,8 +725,10 @@ public sealed partial class Hub(Store store)
                     await lcu.Send(HttpMethod.Put, "/lol-lobby/v2/lobby/members/localMember/position-preferences",
                         new JsonObject { ["firstPreference"] = S(a, "first"), ["secondPreference"] = S(a, "second") });
                     return null;
-                case "search": await lcu.Send(HttpMethod.Post, "/lol-lobby/v2/lobby/matchmaking/search"); return null;
-                case "cancel": await lcu.Send(HttpMethod.Delete, "/lol-lobby/v2/lobby/matchmaking/search"); return null;
+                case "slot": await SetSlot(lcu, a); return null;
+                case "party-ready": await SetReady(lcu, B(a, "on")); return null;
+                case "search": await Search(lcu); return null;
+                case "cancel": await StopSearch(lcu); return null;
                 case "accept": await lcu.Send(HttpMethod.Post, "/lol-matchmaking/v1/ready-check/accept"); return null;
                 case "decline": await lcu.Send(HttpMethod.Post, "/lol-matchmaking/v1/ready-check/decline"); return null;
                 case "hover": await SetChampion(lcu, a, false); return null;

@@ -22,6 +22,20 @@ let sheetActions = [];
 
 const POS = { TOP: 'Üst', JUNGLE: 'Orman', MIDDLE: 'Orta', BOTTOM: 'Alt', UTILITY: 'Destek', FILL: 'Hepsi' };
 const cs = () => S.phase === 'ChampSelect' ? S.cs : null;
+let slotAt = -1, slotKey = ''; // Tam Gaz'da açık olan seçim: 0 birinci, 1 ikinci
+/** Tam Gaz seçimini şampiyon seçimi gibi gösterir; aynı şampiyon, rün ve kostüm sayfaları çalışır. */
+function edit() {
+  const q = S.phase === 'Lobby' && !S.search?.isCurrentlyInQueue ? S.lobby?.quick : null;
+  if (!q || slotAt < 0 || !D) return null;
+  const s = q.slots[slotAt] || { champion: 0, pos: '', skin: 0, spells: [0, 0], runes: null };
+  return { quick: true, mode: 'quick', phase: '', selected: s.champion, champion: s.champion, skin: s.skin, spells: s.spells, runes: s.runes, position: LANES.includes(s.pos) ? s.pos : '',
+    queueId: S.lobby.queueId, myTeam: [], theirTeam: [], bans: [], pickable: q.pool || D.champions.map(x => x.id).filter(i => i < 3000), skins: q.skins[s.champion] || null };
+}
+const stage = () => cs() || edit();
+function openSlot(i) {
+  slotAt = i; tab = i < 0 ? 'play' : 'champs'; draft = null; dirty = false; picked = 0; spellOpen = -1; finding = false; $('q').value = ''; slotKey = '';
+  document.querySelector('main').scrollTop = 0; render();
+}
 
 // ---------- bağlantı ----------
 let ws, retry, lastMsg = 0, lostAt = 0;
@@ -120,6 +134,9 @@ function transition(old) {
   if (S.invites?.some(i => !old.invites?.some(o => o.id === i.id))) buzz([200, 100, 200]);
   if (!now && was) { tab = 'play'; closeSheet(); }
   if (picked && now?.selected === picked) picked = 0; // LoL aldı; bundan sonra bilgisayardaki değişiklik de görünsün
+  const e = now ? null : edit();
+  if (!e && slotAt >= 0) { slotAt = -1; draft = null; dirty = false; }
+  if (e && e.selected !== picked && picked) return;
   if (!now) { picked = 0; pickedMode = ''; if (was) { draft = null; dirty = false; } return; }
   if (now.mode !== pickedMode) {
     picked = 0; pickedMode = now.mode; board = locking = false;
@@ -156,18 +173,9 @@ async function lockIn(c) {
   render();
   if (ban && r.error === undefined) lockFx(id, true);
 }
-// Kısa seçim animasyonu: şampiyon bandı açılır, yukarıdaki başlığa doğru süzülür. Dokunmayı engellemez.
 /** Listede zaten yüklü olan küçük görsel hemen görünür; büyük görsel yetişince üstüne açılır. */
 const fxArt = id => `<img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt="">`;
 const fxFace = id => `<img class="fxface" src="${img(by.champ[id]?.squarePortraitPath)}" alt="">`;
-function pickFx(id) {
-  document.getElementById('pickfx')?.remove();
-  const el = document.createElement('div');
-  el.id = 'pickfx';
-  el.innerHTML = `${fxArt(id)}<b>${fxFace(id)}${esc(by.champ[id]?.name)}</b>`;
-  document.body.append(el);
-  setTimeout(() => el.remove(), 850);
-}
 // Diğerlerinin kilitlediği şampiyonlar sırayla, kısa bir bantla görünür. Dokunmayı engellemez.
 let revealQ = [], revealing = false;
 function reveals(was, now) {
@@ -211,7 +219,6 @@ function swapSheet(cell) {
     ...opt('champ', p.swapChamp, 'Şampiyon takası iste'), ...opt('order', p.swapOrder, 'Sıra iste'), ...opt('role', p.swapRole, 'Rol iste')]);
 }
 function lockFx(id, ban) {
-  document.getElementById('pickfx')?.remove();
   document.getElementById('lockfx')?.remove();
   const el = document.createElement('div');
   el.id = 'lockfx'; if (ban) el.className = 'ban';
@@ -266,7 +273,7 @@ const champImg = id => `<img src="${img(by.champ[id]?.squarePortraitPath)}" alt=
 const LOGO = `<svg viewBox="0 0 256 47" role="img" aria-label="League Away"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="38"><stop stop-color="#fff0c4"/><stop offset=".55" stop-color="#ecc06a"/><stop offset="1" stop-color="#c98a35"/></linearGradient></defs>
   <g stroke="url(#lg)"><path d="M5 5V34H19M23.500 25H40.500A8.500 8.500 0 1 0 38 31M62 16.500V34M84 16.500V35a8 8 0 0 1-15 3.500M92 16.500V26a7.500 7.500 0 0 0 15 0M107 16.500V34M115 25H132A8.500 8.500 0 1 0 129.500 31"/><circle cx="53.500" cy="25" r="8.500"/><circle cx="75.500" cy="25" r="8.500"/></g><g transform="translate(72)"><g stroke="#f4efff"><path d="M74 34L86 5L98 34M105 16.500L111 34L118 18L125 34L131 16.500M155 16.500V34M163 16.500L171.500 34M180 16.500L168 43.500"/><circle cx="146.500" cy="25" r="8.500"/></g><path class="gem" d="M86 21.500l3.600 5-3.600 5-3.600-5z"/></g></svg>`;
 function render() {
-  const c = cs();
+  const c = stage();
   const usable = online && !needPair;
   const gaming = !c && S.connected && ['GameStart', 'InProgress'].includes(S.phase); // oyunda süre ve profil
   const tabs = c ? [['champs', 'Şampiyon'], ['runes', 'Rünler'], ['skins', 'Kostüm']].filter(t => t[0] !== 'runes' || !c.noRunes) : [['play', 'Oyna']]; // seçim dışında tek sayfa var, alt çubuk gerekmez
@@ -279,7 +286,7 @@ function render() {
   $('bg').className = game ? 'game' : '';
   backdrop(game && S.game?.champion ? (S.game.art ? img(S.game.art) : splash(S.game.champion)) : inPlay && !view && S.lobby && ['Lobby', 'Matchmaking'].includes(S.phase) ? img(`${GM}${PARTY[mapOf(D?.queues.find(q => q.id === S.lobby.queueId)).id]}/img/parties-background.jpg`) : '');
   renderHead(c, usable);
-  if (c || !usable) renderAsk(usable ? c : null); else renderInvite();
+  if (cs() || !usable) renderAsk(usable ? c : null); else renderInvite();
   if ($('flist')) { if (usable && S.friends) put($('flist'), friendList()); else closeSheet(); }
   if (shown === 'play') { playBar = ''; renderPlay(usable); put($('bar'), playBar); }
   else put($('bar'), '');
@@ -334,6 +341,14 @@ function renderHead(c, usable) {
   if (!c || !usable) {
     h.className = '';
     put(h, `<div class="status"><b class="brand">${LOGO}</b><span id="ping"></span><span class="dotline ${usable && S.connected ? 'on' : ''}" role="img" aria-label="${usable && S.connected ? 'LoL bağlı' : 'LoL bağlı değil'}"></span></div>`);
+    return showPing();
+  }
+  if (c.quick) {
+    const art = choice(c), L = S.lobby;
+    h.className = 'live quick';
+    put(h, `${art ? `<img class="hero" data-k="h${art}" src="${splash(art)}" alt="">` : '<img class="hero" data-k="h0" data-bad alt="">'}<div class="shade" data-k="s"></div>
+      <div class="status"><button class="back" data-slotopen="-1" aria-label="Lobiye dön"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>${esc(by.champ[art]?.name) || 'Şampiyon seç'}</b><span id="ping"></span></div>
+      <div class="rolebar">${LANES.map(k => `<button class="${c.position === k ? 'on' : ''}" data-qpos="${k}" aria-label="${POS[k]}${first(L, k) ? ', öncelikli' : ''}">${roleImg(k, c.position === k)}${first(L, k) ? STAR : ''}</button>`).join('')}</div>`);
     return showPing();
   }
   const [text, cls] = headline(c);
@@ -428,22 +443,39 @@ function renderPlay(usable) {
   }
   const queue = D?.queues.find(q => q.id === L.queueId), name = L.practice ? 'Antrenman modu' : L.custom ? 'Özel oyun' : queue?.description || 'Lobi';
   const pen = S.search?.penalty || 0;
-  const roles = !L.positions || (L.first && L.first !== 'UNSELECTED');
+  const roles = !L.positions || (L.first && L.first !== 'UNSELECTED'), full = L.members >= L.maxMembers && L.maxMembers >= 5;
+  const one = L.first === 'FILL' || full || L.force && first(L, L.first); // LoL bu durumlarda ikinci koridoru sormuyor
   const me = L.party?.[0] || { name: '', icon: 0, level: 0, frame: 'border-1' }, rest = (L.party || []).slice(1);
-  if (L.first === 'FILL' || !roles) roleSlot = 'first';
+  if (one || !roles) roleSlot = 'first';
   const other = roleSlot === 'first' ? '' : L.first, cur = roleSlot === 'first' ? L.first : L.second;
   const slot = (n, v) => `<button class="rslot ${n} ${roleSlot === n ? 'on' : ''}" data-rs="${n}" aria-label="${n === 'first' ? 'Birinci' : 'İkinci'} rol: ${POS[v] || 'seçilmedi'}">${POS[v] ? roleImg(v, roleSlot === n) : '<i>+</i>'}</button>`;
   put(el, `<div class="lobby">${chatBtn()}<h1><img src="${img(GM + mapOf(queue).icon)}" alt="">${esc(name)}</h1>
     ${!L.teams ? `<div class="self">${medal(me)}${nick(me)}</div>` : S.friends ? `<button class="go invite" data-k="inv" data-invites>${ICON.add}Arkadaş davet et</button>` : ''}
-    ${L.positions ? `<div class="rslots">${slot('first', L.first)}${roles && L.first !== 'FILL' ? slot('second', L.second) : ''}</div>
-    <div class="rolebar">${Object.keys(POS).map(k => `<button class="${cur === k ? 'on' : ''}" data-role="${roleSlot}" data-v="${k}" aria-label="${POS[k]}" ${k === other && k !== 'FILL' ? 'disabled' : ''}>${roleImg(k, cur === k)}</button>`).join('')}</div>` : ''}
+    ${L.positions ? `<div class="rslots">${slot('first', L.first)}${roles && !one ? slot('second', L.second) : ''}</div>
+    <div class="rolebar">${Object.keys(POS).map(k => `<button class="${cur === k ? 'on' : ''}" data-role="${roleSlot}" data-v="${k}" aria-label="${POS[k]}" ${k !== 'FILL' && (k === other || roleSlot === 'second' && L.force && L.scarce?.length && !first(L, k)) ? 'disabled' : ''}>${roleImg(k, cur === k)}${L.force && first(L, k) ? STAR : ''}</button>`).join('')}</div>` : ''}
+    ${L.quick ? duo(L, full) : ''}${L.scarce?.length && (L.quick || L.positions && L.force) ? `<div class="prio" data-k="prio">${STAR}<span>Öncelikli</span>${L.scarce.filter(k => POS[k]).map(k => roleImg(k, true)).join('')}</div>` : ''}
     ${L.teams ? squads(L) : ''}
     ${L.maxMembers > 1 && !L.custom ? `<div class="party">${Array.from({ length: Math.min(4, L.maxMembers - 1) }, (_, i) => rest[i]
-      ? `<div class="mate" data-k="m">${medal(rest[i])}${nick(rest[i])}${L.positions ? `<span>${[rest[i].first, rest[i].second].filter(v => POS[v]).map(v => roleImg(v)).join('')}</span>` : ''}</div>`
+      ? `<div class="mate" data-k="m">${medal(rest[i])}${nick(rest[i])}${L.positions ? `<span>${[rest[i].first, rest[i].second].filter(v => POS[v]).map(v => roleImg(v)).join('')}</span>` : L.quick && rest[i].ready ? `<span class="rdy" role="img" aria-label="Hazır">${TICK}</span>` : ''}</div>`
       : S.friends ? `<button class="mate" data-k="i" data-invites aria-label="Arkadaş davet et"><div class="medal none"><i>+</i></div>${i === rest.length ? '<b>Davet et</b>' : ''}</button>` : '<div class="mate" data-k="e"><div class="medal none"></div></div>').join('')}</div>` : ''}
-    ${L.slots ? '<p class="muted" data-k="slots">Şampiyon LoL’de ayarladığın gibi kalır.</p>' : ''}${lobbyTalk()}</div>`);
+    ${lobbyTalk()}</div>`);
   if (L.custom) playBar = `<button class="big alt side" data-do="leave">Çık</button><button class="big" data-do="start" ${L.leader ? '' : 'disabled'}>${L.leader ? 'Başlat' : 'Lider başlatacak'}</button>`;
-  else playBar = `<button class="big alt side" data-do="leave">Çık</button><button class="big" data-do="search" ${L.leader && L.canStart && !pen ? '' : 'disabled'}>${pen ? 'Sıra cezası ' + mmss(pen) : !L.leader ? 'Lider başlatacak' : roles ? 'Maç ara' : 'Rol seç'}</button>`;
+  else playBar = `${L.block && !pen ? `<div class="warn" role="status" data-k="warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.500 20.500h19zM12 10.500v4.500M12 17.800v.2"/></svg><span>${esc(L.block)}</span></div>` : ''}<button class="big alt side" data-k="leave" data-do="leave">Çık</button>${L.quick && !L.leader
+    ? `<button class="big ${L.ready ? 'alt' : ''}" data-k="ready" data-partyready ${L.ready || L.quick.slots[0]?.champion ? '' : 'disabled'}>${L.ready ? 'Hazırsın' : 'Hazırım'}</button>`
+    : `<button class="big" data-k="search" data-do="search" ${L.leader && L.canStart && !L.block && !pen ? '' : 'disabled'}>${pen ? 'Sıra cezası ' + mmss(pen) : !L.leader ? 'Lider başlatacak' : roles ? 'Maç ara' : 'Rol seç'}</button>`}`;
+}
+/** LoL'ün o sırada "öncelikli" saydığı, az seçilen koridor mu? */
+const first = (L, k) => !!L.scarce?.includes(k);
+const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l2.900 6.200 6.800.8-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.8z"/></svg>';
+/** Tam Gaz: sıraya girmeden hazırlanan iki seçim. Karta dokununca şampiyon, koridor, rün ve kostüm sayfası açılır. */
+function duo(L, full) {
+  const card = i => {
+    const s = L.quick.slots[i] || {}, pos = LANES.includes(s.pos) ? s.pos : '', key = s.runes?.perks?.[0];
+    const art = (L.quick.skins[s.champion] || []).find(k => k.id === s.skin || k.chromas.some(x => x.id === s.skin))?.splashPath;
+    return `<button class="qcard" data-k="q${i}" data-slotopen="${i}" aria-label="${i ? 'İkinci' : 'Birinci'} seçim: ${esc(by.champ[s.champion]?.name) || 'boş'}, ${POS[pos] || 'koridor yok'}">${s.champion ? `<img class="soft" data-k="s${s.champion}" src="${img(by.champ[s.champion]?.squarePortraitPath)}" alt=""><img class="art" data-k="a${s.skin}" src="${art ? img(art) : splash(s.champion)}" alt="">` : '<i data-k="plus">+</i>'}
+      <span class="qpos" data-k="pos">${pos ? roleImg(pos, true) : ''}${first(L, pos) ? STAR : ''}</span><span class="qinfo" data-k="info"><b>${esc(by.champ[s.champion]?.name) || 'Seç'}</b>${s.champion ? `<span>${key ? `<img class="key" src="${img(by.perk[key]?.iconPath)}" alt="">` : ''}${s.spells.filter(x => by.spell[x]).map(x => `<img src="${img(by.spell[x].iconPath)}" alt="">`).join('')}</span>` : ''}</span></button>`;
+  };
+  return `<div class="duo" data-k="duo">${card(0)}${full ? '' : `<button class="qswap" data-k="sw" data-slotswap aria-label="İki seçimin yerini değiştir">${arrows}</button>${card(1)}`}</div>`;
 }
 // antrenmanda rakip botlar: her koridora bir tane
 const LEVELS = ['Çok kolay', 'Kolay', 'Orta'], LANES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
@@ -673,7 +705,7 @@ async function loadHist() {
 /** Çizimden sonra: çubuğu göster; sayfalar yeniden kurulduysa kalınan sekmeye ve yere dön. */
 function renderDock(on) {
   const nav = $('tabs'), p = on ? $('play').querySelector('.pager') : null;
-  nav.className = p ? 'dock' + (dockSmall ? ' small' : '') : cs() ? 'dock' : '';
+  nav.className = p ? 'dock' + (dockSmall ? ' small' : '') : stage() ? 'dock' : '';
   if (!p) { pagerEl = null; dockSmall = false; return false; }
   put(nav, dock()); slide(homeTab);
   if (p !== pagerEl) {
@@ -744,7 +776,7 @@ const pillShrink = v => { if (v !== pillSmall) { pillSmall = v; $('pill').classL
 function renderPill(c, shown) {
   const g = $('pill');
   if (!c) { finding = pillSmall = false; g.className = ''; return; }
-  const rune = shown === 'runes', full = rune && draft && complete(draft), sel = choice(c);
+  const rune = shown === 'runes', full = rune && draft && complete(draft) && !(c.quick && !c.champion), sel = choice(c);
   const find = !rune && c.mode !== 'done' && !c.bench; // kilitledikten sonra aranacak bir şey yok
   if (!find) finding = false;
   const ready = rune ? full : (c.mode === 'pick' || c.mode === 'ban') && !c.cards && by.champ[sel] && !blocked(c).has(sel);
@@ -812,6 +844,12 @@ const same = (a, b) => a.primary === b.primary && a.sub === b.sub && [...a.perks
 const pageSrc = p => ({ primary: p.primaryStyleId, sub: p.subStyleId, perks: p.selectedPerkIds });
 
 function ensureDraft(c) {
+  if (c?.quick) { // LoL'deki seçimin kendi rünü; bilgisayardan değişirse burada da yenilenir
+    const key = [slotAt, c.champion, JSON.stringify(c.runes)].join();
+    if (key !== slotKey && (!dirty || c.champion !== runeChamp)) draft = null;
+    slotKey = key; runeChamp = c.champion;
+    if (!draft && c.runes) { dirty = false; draft = toDraft(c.runes); }
+  }
   const champ = c ? c.champion || (c.mode === 'ban' ? c.myTeam.find(p => p.me)?.intent : c.selected) || 0 : runeChamp; // yasaklanacak şampiyonun rünü değil
   if (c && champ !== runeChamp) { runeChamp = champ; if (!dirty || presets.some(p => p.champion === champ)) draft = null; }
   if (draft && by.style[draft.primary]) return;
@@ -834,6 +872,7 @@ async function loadSuggestions(c) {
 function renderRunes(c) {
   const el = $('runes');
   if (!D) return put(el, empty('Rünler henüz yok', 'Bilgisayarda LoL’ü aç.'));
+  if (c?.quick && !c.champion) return put(el, empty('Önce şampiyonunu seç', ''));
   ensureDraft(c); loadSuggestions(c);
   const d = draft, now = { primary: d.primary, sub: d.sub, perks: flat(d) };
   const rune = (id, attr, on, cls = '') => `<button class="rune ${cls} ${on ? 'on' : ''}" ${attr} aria-pressed="${on}" aria-label="${esc(by.perk[id]?.name)}"><img src="${img(by.perk[id]?.iconPath)}" alt=""></button>`;
@@ -860,7 +899,7 @@ function renderRunes(c) {
     <div class="tree" style="--c:#e2be74">${shardRows(d.primary).map((r, i) => `<div class="row">${r.perks.map(p => rune(p, `data-shard="${i}" data-p="${p}"`, d.shards[i] === p, 'shard')).join('')}</div>`).join('')}</div>`);
 }
 /** Ekrandaki rün şu an LoL'de takılı mı? */
-const runeOn = () => { const p = (S.pages || []).find(x => x.current); return !!p && same({ primary: draft.primary, sub: draft.sub, perks: flat(draft) }, pageSrc(p)); };
+const runeOn = () => { const e = edit(), p = e ? e.runes && { primaryStyleId: e.runes.primary, subStyleId: e.runes.sub, selectedPerkIds: e.runes.perks } : (S.pages || []).find(x => x.current); return !!p && same({ primary: draft.primary, sub: draft.sub, perks: flat(draft) }, pageSrc(p)); };
 function runeTap(b) {
   const p = +b.dataset.p, d = draft;
   if (b.dataset.main) d.main[+b.dataset.main] = p;
@@ -877,6 +916,7 @@ function runeTap(b) {
 
 async function applyRunes(overwrite) {
   const d = draft, now = { primary: d.primary, sub: d.sub, perks: flat(d) };
+  if (edit()) { const r = await act('slot', { at: slotAt, ...now }, 'Rün takıldı'); if (r.error === undefined) dirty = false; return; }
   const page = (S.pages || []).find(p => same(now, pageSrc(p)) && p.isValid !== false);
   if (page && !overwrite) return act('page', { id: page.id }, 'Rün takıldı');
   const r = await act('runes', { ...now, name: by.champ[runeChamp]?.name || 'Rün', overwrite: overwrite || 0 }, 'Rün takıldı');
@@ -891,7 +931,7 @@ async function applyRunes(overwrite) {
 // ---------- kostüm ----------
 function renderSkins(c) {
   const el = $('skins');
-  if (!c?.champion) return put(el, empty('Önce şampiyonunu kilitle', ''));
+  if (!c?.champion) return put(el, empty(c?.quick ? 'Önce şampiyonunu seç' : 'Önce şampiyonunu kilitle', ''));
   if (!c.skins) return put(el, empty('Kostümler yükleniyor', ''));
   const owned = c.skins.filter(s => s.unlocked || s.chromas.some(x => x.unlocked));
   put(el, `<div class="skins">${owned.map(s => {
@@ -970,7 +1010,7 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposin
 document.body.addEventListener('click', async e => {
   if (spellOpen >= 0 && !e.target.closest('.spells,.pop')) { spellOpen = -1; render(); }
   const b = e.target.closest('button'); if (!b || b.disabled || b.closest('#sheet')) return;
-  const d = b.dataset, c = cs();
+  const d = b.dataset, c = stage();
   if (d.tab) { tab = d.tab; board = false; document.querySelector('main').scrollTop = 0; pillShrink(false); return render(); }
   if (d.find !== undefined) { finding = true; tab = 'champs'; board = false; pillShrink(false); render(); return $('q').focus(); }
   if (d.unfind !== undefined) { $('q').value = ''; finding = false; $('q').blur(); return render(); }
@@ -988,6 +1028,10 @@ document.body.addEventListener('click', async e => {
   if (d.bot) return botSheet(d.bot, d.team);
   if (d.side) return act('side', { team: d.side });
   if (d.invites !== undefined) return inviteSheet();
+  if (d.slotopen !== undefined) return go(() => openSlot(+d.slotopen));
+  if (d.slotswap !== undefined) return act('slot', { at: 0, swap: true });
+  if (d.partyready !== undefined) return act('party-ready', { on: !S.lobby.ready });
+  if (d.qpos && c?.quick) { if (d.qpos !== c.position) act('slot', { at: slotAt, pos: d.qpos }); return; }
   if (d.rs) { roleSlot = d.rs; return render(); }
   if (d.role) {
     const L = S.lobby, v = { first: L.first, second: L.second, [d.role]: d.v }, none = x => !x || x === 'UNSELECTED';
@@ -997,9 +1041,8 @@ document.body.addEventListener('click', async e => {
     return act('positions', v);
   }
   if (d.champ && c) {
-    if (c.mode !== 'ban' && +d.champ !== choice(c)) pickFx(+d.champ);
     picked = +d.champ; render();
-    const r = await act('hover', { id: picked, mode: c.mode });
+    const r = c.quick ? await act('slot', { at: slotAt, champion: picked }) : await act('hover', { id: picked, mode: c.mode });
     if (r?.error !== undefined) { picked = 0; render(); }
     return;
   }
@@ -1017,14 +1060,14 @@ document.body.addEventListener('click', async e => {
       document.querySelector(`.skins [data-k="s${d.card}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
       if (+d.skin === c.skin) return;
     }
-    return act('skin', { id: +d.skin });
+    return c.quick ? act('slot', { at: slotAt, skin: +d.skin }) : act('skin', { id: +d.skin });
   }
   if (d.slot) { spellOpen = spellOpen === +d.slot ? -1 : +d.slot; return render(); }
   if (d.spell && c) {
     const s = c.spells.slice(), id = +d.spell, at = spellOpen, other = 1 - at;
     if (s[other] === id) s[other] = s[at]; // aynı büyüyse yer değiştir
     s[at] = id; spellOpen = -1; render();
-    return act('spells', { spell1: s[0], spell2: s[1] });
+    return c.quick ? act('slot', { at: slotAt, spell1: s[0], spell2: s[1] }) : act('spells', { spell1: s[0], spell2: s[1] });
   }
   if (d.p) return runeTap(b);
   if (d.primary) {
