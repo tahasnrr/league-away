@@ -7,7 +7,7 @@
 **Sıradayken masada beklemene gerek yok.**<br>
 League of Legends istemcini telefonundan yönet.
 
-<img src="docs/ekranlar.png" width="860" alt="Mod seçimi, maç kabulü, şampiyon seçimi ve takım ekranı">
+<img src="docs/ekranlar.png" width="860" alt="Bağlanma, mod seçimi, maç kabulü, şampiyon seçimi ve takım ekranı">
 
 </div>
 
