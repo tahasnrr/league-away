@@ -477,8 +477,12 @@ main:has(>section.mid:not([hidden])){display:flex}section.mid:not([hidden]){flex
 .quick .back{position:static;flex:none;width:44px;height:44px}.quick .rolebar{margin:12px auto 0}
 @media(max-height:700px){.lobby:has(.duo) .self{display:none}.duo{margin-top:26px}.qcard{height:25dvh}.qinfo>span{height:24px;margin-top:3px}.qinfo b{font-size:16px}.qinfo{padding-bottom:9px}.prio{margin-top:7px}.lobby:has(.duo) .mate .medal{--d:40px}#bar .warn{padding:8px 14px;font-size:14px}.quick .rolebar button{height:44px}}
 /* uyarı çıkınca üst kısım toplanır; lobi sohbeti ve arkadaşlar uyarının altında kesilmez */
-body:has(#bar .warn) .lobby:not(:has(.duo)) .self{margin-top:clamp(24px,4dvh,44px)}body:has(#bar .warn) .lobby:not(:has(.duo)) .self .medal{--d:clamp(40px,8dvh,72px)}body:has(#bar .warn) .lobby:not(:has(.duo)) .self b{margin-top:clamp(10px,2dvh,22px);font-size:20px}body:has(#bar .warn) .lobby:not(:has(.duo)) .party{margin-top:12px}
-@media(max-height:700px){body:has(#bar .warn) .lobby:not(:has(.duo)) .self{display:flex;align-items:center;justify-content:center;gap:40px;margin:22px 0 13px 30px}body:has(#bar .warn) .lobby:not(:has(.duo)) .self b{margin:0;padding:0;max-width:58vw}}
+body:has(#bar .warn) .lobby:not(:has(.duo)) .self{margin-top:clamp(28px,4.6dvh,48px)}body:has(#bar .warn) .lobby:not(:has(.duo)) .self .medal{--d:clamp(40px,7.1dvh,66px)}body:has(#bar .warn) .lobby:not(:has(.duo)) .self b{margin-top:clamp(12px,2.3dvh,24px);font-size:20px}body:has(#bar .warn) .lobby:not(:has(.duo)) .party{margin-top:12px}
+@media(max-height:700px){body:has(#bar .warn) .lobby:not(:has(.duo)) .self{display:flex;align-items:center;justify-content:center;gap:40px;margin:26px 0 13px 30px}body:has(#bar .warn) .lobby:not(:has(.duo)) .self b{margin:0;padding:0;max-width:58vw}}
 @media(min-height:701px) and (max-height:800px){body:has(#bar .warn) .qcard{height:19dvh}body:has(#bar .warn) .qswap{top:36%}}
 /* kanatlı çerçeve adın ve koridor simgelerinin üstüne çıkmasın */
 .lobby .self+.party:has([src*=wings]){margin-top:56px}.lobby .rolebar{position:relative;z-index:1}
+/* uzun uçlu çerçeveler ada, mod adına ve ekran kenarına değmesin; yeni çerçeve eklenirse yeniden ölç */
+.medal:has([src$="border-21.png"]),.medal:has([src$="border-12.png"]){scale:.84}
+.medal:has([src$="border-2.png"],[src$="border-8.png"],[src$="border-16.png"],[src$="border-18.png"]){scale:.92}
+.self .medal:has([src$="-master.png"]){scale:.84}.self .medal:has([src$="challenger.png"],[src$="grandmaster.png"]){scale:.74;transform-origin:50% 100%}
