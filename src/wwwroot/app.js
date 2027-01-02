@@ -101,7 +101,28 @@ async function onMessage(m) {
   lastMsg = Date.now();
   if (m.type === 'pong') { if (m.now) skew = m.now - Date.now(); return answered(); }
   if (m.type === 'static') { await loadStatic(); return render(); }
-  const old = S; S = m; receivedAt = performance.now();
+  const now = performance.now();
+  if (held) { held = [m, now]; return; }
+  if (S.phase === 'ReadyCheck') {
+    const r = m.ready;
+    if (m.phase === 'ReadyCheck' && r?.playerResponse === 'None' && okAt && now - okAt < 1500) r.playerResponse = 'Accepted'; // tuşa basıldı, LoL'ün yanıtı yolda
+    if (r?.playerResponse === 'Accepted') okAt ||= now;
+    // Son kabul eden sensen LoL seçimi 0,3 saniyede açıyor; kabul animasyonu yarıda kalmasın diye seçim ekranı onu bekler.
+    const wait = m.phase === 'ChampSelect' && $('mr') && !document.hidden && !calm.matches ? OK_MS - (now - (okAt ||= now)) : 0;
+    if (wait > 0) {
+      S.ready = { ...S.ready, playerResponse: 'Accepted', state: 'EveryoneReady' };
+      held = [m, now];
+      setTimeout(() => { const h = held; held = null; apply(...h); }, wait);
+      return;
+    }
+  }
+  apply(m, now);
+}
+const OK_MS = 1250; // kabul animasyonunun süresi
+let okAt = 0, held = null;
+function apply(m, at) {
+  const old = S; S = m; receivedAt = at;
+  if (S.phase !== 'ReadyCheck') okAt = 0;
   transition(old);
   if (tab === 'play' && !S.cs && !old.lobby !== !S.lobby) go(render); else render();
 }
@@ -137,7 +158,7 @@ function transition(old) {
   const e = now ? null : edit();
   if (!e && slotAt >= 0) { slotAt = -1; draft = null; dirty = false; }
   if (e && e.selected !== picked && picked) return;
-  if (!now) { picked = 0; pickedMode = ''; if (was) { draft = null; dirty = false; } return; }
+  if (!now) { dealKey = ''; picked = 0; pickedMode = ''; if (was) { draft = null; dirty = false; } return; }
   if (now.mode !== pickedMode) {
     picked = 0; pickedMode = now.mode; board = locking = false;
     if (now.mode === 'ban' || now.mode === 'pick') { buzz([200, 100, 200]); tab = 'champs'; $('q').value = ''; finding = false; document.querySelector('.reveal')?.remove(); }
@@ -293,7 +314,7 @@ function render() {
   if (!renderDock(usable && shown === 'play') && !c) put($('tabs'), '');
   if (shown === 'champs') renderChamps(c);
   if (shown === 'runes') renderRunes(c);
-  if (shown === 'skins') renderSkins(c);
+  if (shown === 'skins') renderSkins(c); else { skinAt = ''; peek = 0; }
   renderPill(usable ? c : null, shown);
   if (shown !== lastTab) {
     const el = $(shown), old = tabs.findIndex(t => t[0] === lastTab);
@@ -796,10 +817,17 @@ document.querySelector('main').addEventListener('scroll', e => { // seçim ekran
   if (pillMove > 14) pillShrink(true); else if (pillMove < -14 && y < end - 2) pillShrink(false);
 }, { passive: true });
 function choice(c) { return picked || c.selected; }
-/** ARAM: sana gelen kartlar. Bilgisayardaki gibi dokununca seçilir; üç kart gelirse sonuncusu şanslı karttır. */
+/** ARAM: sana gelen kartlar. Kapalı gelip sırayla açılır; dokununca seçilir. Üç kart gelirse sonuncusu LoL'ün "Lütuf" kartıdır. */
+let dealKey = '', dealAt = 0;
+const CARD_BACK = '<span class="face rear" aria-hidden="true"><svg viewBox="0 0 120 214"><rect x="9" y="9" width="102" height="196" rx="5"/><path d="M9 34L34 9M86 9l25 25M111 180l-25 25M34 205L9 180"/><path d="M60 34v28M60 152v28M52 48l8-8 8 8M52 166l8 8 8-8"/><path class="g" d="M60 66l34 41-34 41-34-41z"/><path class="c" d="M60 82l21 25-21 25-21-25z"/><path d="M60 82v50M39 107h42"/></svg></span>';
+// LoL'ün kendi sembolü: rcp-fe-lol-champ-select, images/card-select/card-blessing-icon.svg
+const LUCK = '<span class="luck" role="img" aria-label="Lütuf"><svg viewBox="0 0 28 28"><defs><linearGradient id="luck" gradientUnits="userSpaceOnUse" x1="15.787" y1="5.200" x2="15.787" y2="22.800"><stop offset=".14" stop-color="#0BC8E1"/><stop offset=".877" stop-color="#3AF6FF"/></linearGradient></defs><path fill="url(#luck)" d="M15.5 9.5L18.5 12L16.5 14.5L14 22L11.5 14.5L9.5 12L12.5 9.5L14 6L15.5 9.5ZM9.5 15.5L11 19.5L7.5 17L6 13L9.5 15.5ZM20.5 17L17 19.5L18.5 15.5L22 13L20.5 17Z"/></svg></span>';
 function dealt(c) {
   if (!c.cards.length) return empty('Kartların geliyor', '');
-  return `<div class="deal${locking ? ' wait' : ''}" data-k="deal">${c.cards.map((id, i) => `<button class="dcard${i === 2 ? ' lucky' : ''}${id === picked ? ' on' : ''}" data-k="d${id}" style="--i:${i}" data-deal="${id}" ${locking ? 'disabled' : ''}><img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt=""><b>${esc(by.champ[id]?.name || 'Rastgele')}</b></button>`).join('')}</div>`;
+  const key = c.cards.join(), all = 1750 + c.cards.length * 140;
+  if (key !== dealKey) { dealKey = key; dealAt = calm.matches ? -1e6 : performance.now(); if (dealAt > 0) setTimeout(render, all + 30); }
+  const fresh = performance.now() - dealAt < all; // açılana dek dokunulmaz: kapalı karta basıp yanlış şampiyon kilitlenmesin
+  return `<div class="deal${locking ? ' wait' : ''}" data-k="deal">${c.cards.map((id, i) => `<button class="dcard${i === 2 ? ' lucky' : ''}${id === picked ? ' on' : ''}${fresh ? ' fresh' : ''}" data-k="d${id}" style="--i:${i}" data-deal="${id}" ${locking ? 'disabled' : ''}><span class="turn">${CARD_BACK}<span class="face front"><img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt=""><b>${esc(by.champ[id]?.name || 'Rastgele')}</b>${i === 2 ? LUCK : ''}</span></span></button>`).join('')}</div>`;
 }
 /** ARAM: bilgisayarda yukarıda duran boştaki şampiyonlar, ortada eşit sıralar hâlinde. */
 function spare(c) {
@@ -942,7 +970,15 @@ function renderSkins(c) {
     const ch = s.chromas.filter(x => x.unlocked), on = s.id === c.skin || ch.some(x => x.id === c.skin);
     return `<button class="thumb ${on ? 'on' : ''}" data-k="t${s.id}" data-card="${s.id}" data-skin="${on ? c.skin : s.unlocked ? s.id : ch[0].id}" aria-label="${esc(s.name)}"><img src="${img(s.tilePath || s.splashPath)}" alt="" loading="lazy"></button>`;
   }).join('')}</div>` : ''}`);
+  fitLook();
+  // Sayfa seçili kostümde açılır; kostüm bilgisayardan değişirse ona kayar. Kendi dokunuşundan sonra yerinden oynamaz.
+  const sel = owned.find(s => s.id === c.skin || s.chromas.some(x => x.id === c.skin)), key = `${c.champion}:${sel?.id}`;
+  if (!sel || key === skinAt) return;
+  const first = !skinAt.startsWith(c.champion + ':'), card = el.querySelector(`.card[data-k="s${sel.id}"]`), row = card.parentNode;
+  skinAt = key;
+  if (first || performance.now() - skinTap > 2500) row.scrollTo({ left: card.offsetLeft - row.offsetLeft - (row.clientWidth - card.offsetWidth) / 2, behavior: first || calm.matches ? 'instant' : 'smooth' });
 }
+let skinAt = '', skinTap = -1e6, unpeeked = false;
 let peek = 0; // oyun içi görünümü açık olan renk
 function dot(id, colors, cur, label, path, champ) {
   const ok = (colors || []).filter(x => /^#[0-9a-f]{3,8}$/i.test(x));
@@ -952,12 +988,16 @@ function dot(id, colors, cur, label, path, champ) {
   return `<span class="dw" data-k="d${id}">${look}<button class="dot ${id === cur ? 'on' : ''}" data-k="b" data-skin="${id}" aria-label="${esc(label)}" style="background:linear-gradient(135deg,${a} 50%,${b} 50%)"></button></span>`;
 }
 
-/** Önizleme balonu ekranın kenarından taşmasın. */
+/** Önizleme balonu kendi kartının içinde kalır: yandaki karta, ekran kenarına ve üst sıradaki renklere taşmaz. */
 function fitLook() {
   const el = document.querySelector('.look'); if (!el) return;
-  const r = el.parentNode.getBoundingClientRect(), mid = r.left + r.width / 2, half = 84;
-  el.style.setProperty('--shift', Math.max(half + 6 - mid, Math.min(0, innerWidth - half - 6 - mid)) + 'px');
+  const dot = el.parentNode, r = dot.getBoundingClientRect(), card = dot.closest('.card').getBoundingClientRect(), mid = r.left + r.width / 2 - card.left, half = 84 + 10;
+  const up = r.top - dot.parentNode.firstElementChild.getBoundingClientRect().top;
+  el.style.setProperty('--shift', Math.max(half - mid, Math.min(0, card.width - half - mid)) + 'px');
+  el.style.setProperty('--up', up + 'px'); el.style.setProperty('--arrow', up > 2 ? 0 : 1);
 }
+// Başka bir yere dokununca ya da kaydırınca balon kapanır.
+document.addEventListener('pointerdown', e => { unpeeked = !!peek && !e.target.closest('.dot'); if (unpeeked) { peek = 0; render(); } });
 
 // ---------- büyü ----------
 /** Rün sayfasında şampiyon adının yanında iki büyü; dokununca seçim hemen altında açılır. */
@@ -1014,6 +1054,11 @@ document.body.addEventListener('click', async e => {
   if (d.tab) { tab = d.tab; board = false; document.querySelector('main').scrollTop = 0; pillShrink(false); return render(); }
   if (d.find !== undefined) { finding = true; tab = 'champs'; board = false; pillShrink(false); render(); return $('q').focus(); }
   if (d.unfind !== undefined) { $('q').value = ''; finding = false; $('q').blur(); return render(); }
+  if (d.do === 'accept' && S.ready) { // animasyon LoL'ün yanıtını beklemeden, dokununca başlar
+    okAt = performance.now(); S.ready.playerResponse = 'Accepted';
+    const r = await act('accept'); if (r.error !== undefined) { okAt = 0; if (S.ready) S.ready.playerResponse = 'None'; }
+    return;
+  }
   if (d.do) return act(d.do);
   if (d.view !== undefined) return void openView(+d.view || d.view);
   if (d.pl) { const g = games[view], cur = shownPl < 0 ? g.players.findIndex(p => p.me) : shownPl; shownPl = cur === +d.pl ? 99 : +d.pl; return render(); }
@@ -1053,9 +1098,12 @@ document.body.addEventListener('click', async e => {
   if (d.lock !== undefined && c) return lockIn(c);
   if (d.native) return native({ cmd: d.native });
   if (d.bench) return act('bench', { id: +d.bench });
-  if (d.deal && c) { if (locking) return; picked = +d.deal; await lockIn(c); if (!locking) { picked = 0; render(); } return; }
+  if (d.deal && c) { if (locking || b.classList.contains('fresh')) return; picked = +d.deal; await lockIn(c); if (!locking) { picked = 0; render(); } return; }
   if (d.skin) {
-    peek = b.classList.contains('dot') ? +d.skin : 0; render(); fitLook();
+    if (unpeeked && b.classList.contains('skin')) return; // balonu kapatan dokunuş kostümü değiştirmesin
+    const close = peek === +d.skin;
+    peek = b.classList.contains('dot') && !close ? +d.skin : 0; skinTap = performance.now(); render();
+    if (close) return;
     if (d.card) {
       document.querySelector(`.skins [data-k="s${d.card}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
       if (+d.skin === c.skin) return;

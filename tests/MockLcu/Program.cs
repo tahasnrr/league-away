@@ -53,7 +53,7 @@ var talks = new Dictionary<string, List<JsonNode>>
     ["lobi"] = [Msg("p1", "joined_room", 1, false, "system")]
 };
 var gate = new object();
-DateTime started = default; string phase = "None"; JsonObject lobby = null, session = null, ready = null; bool canAdd = true, stuck = false; int nextPage = 100; int[] cards = [];
+DateTime started = default; string phase = "None"; JsonObject lobby = null, session = null, ready = null; bool canAdd = true, stuck = false, fast = false; int nextPage = 100; int[] cards = [];
 var pages = new JsonArray(Page(1, "Benim Sayfam", 8100, 8300, [8112, 8139, 8138, 8135, 8304, 8345, 5008, 5008, 5001]));
 var log = new ConcurrentQueue<string>();
 JsonObject Page(int id, string name, int p, int s, int[] ids) => new()
@@ -133,6 +133,7 @@ app.Run(async c =>
             case "qmember": lobby["localMember"]["isLeader"] = false; foreach (var x in lobby["members"].AsArray()) x["isLeader"] = (string)x["puuid"] == "p1"; break;
             case "qempty": lobby["localMember"]["playerSlots"] = new JsonArray(); Judge(); break;
             case "late": session["timer"] = Timer("FINALIZATION", 2500); break;
+            case "fast": fast = true; break; // gerçek günlükteki gibi: kabulden 0,28 sn sonra seçim açılır
             case "ready": phase = "ReadyCheck"; ready = new JsonObject { ["state"] = "InProgress", ["playerResponse"] = "None", ["timer"] = 1.0 }; break;
             case "planning": phase = "ChampSelect"; session = Session("PLANNING"); break;
             case "ban": session["disallowBanningTeammateHoveredChampions"] = true; session["timer"] = Timer("BAN_PICK", 27000); break;
@@ -285,7 +286,7 @@ app.Run(async c =>
             case "DELETE /lol-lobby/v2/lobby/matchmaking/search": phase = "Lobby"; break;
             case "GET /lol-matchmaking/v1/search": if (phase == "Matchmaking") res = new JsonObject { ["isCurrentlyInQueue"] = true, ["timeInQueue"] = 5.0, ["estimatedQueueTime"] = 95.0, ["errors"] = new JsonArray() }; else Fail(404, "none"); break;
             case "GET /lol-matchmaking/v1/ready-check": res = ready; break;
-            case "POST /lol-matchmaking/v1/ready-check/accept": ready["playerResponse"] = "Accepted"; code = 204; break;
+            case "POST /lol-matchmaking/v1/ready-check/accept": ready["playerResponse"] = "Accepted"; if (fast) _ = Task.Delay(280).ContinueWith(_ => new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }).GetAsync($"https://127.0.0.1:{port}/mock/mayhem")); code = 204; break;
             case "POST /lol-matchmaking/v1/ready-check/decline": ready["playerResponse"] = "Declined"; code = 204; break;
             case "GET /lol-champ-select/v1/session": if (session is null) Fail(404, "No active delegate"); else res = session; break;
             case "GET /lol-champ-select/v1/pickable-champion-ids": res = new JsonArray(champs.AsArray().Select(x => (int)x["id"]).Where(i => i > 0 && i < 3000).Select(i => (JsonNode)i).ToArray()); break;
