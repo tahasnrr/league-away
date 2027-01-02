@@ -80,6 +80,7 @@ sealed class MainForm : Form
         (byte[] data, string type)? file = null;
         if (uri.AbsolutePath == "/") file = (Program.Resource("panel.html"), "text/html; charset=utf-8");
         else if (uri.AbsolutePath == "/icon.png") file = (Program.Resource("icon.png"), "image/png");
+        else if (uri.AbsolutePath == "/bg.jpg") file = (Program.Resource("bg.jpg"), "image/jpeg");
         else if (uri.AbsolutePath == "/img" && uri.Query.StartsWith("?p=", StringComparison.Ordinal)) file = await _hub.Image(Uri.UnescapeDataString(uri.Query[3..]));
         e.Response = file is { } f
             ? env.CreateWebResourceResponse(new MemoryStream(f.data), 200, "OK", "Content-Type: " + f.type)
