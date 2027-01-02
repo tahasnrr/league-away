@@ -8,6 +8,7 @@
 League of Legends istemcini telefonundan yönet.
 
 <img src="docs/ekranlar.png" width="860" alt="Bağlanma, mod seçimi, maç kabulü, şampiyon seçimi ve takım ekranı">
+<img src="docs/ekranlar2.png" width="860" alt="Tam Gaz seçimleri, arkadaş daveti, kapalı ve açılmış ARAM kartları">
 
 </div>
 
