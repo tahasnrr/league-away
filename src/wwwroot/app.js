@@ -819,15 +819,15 @@ document.querySelector('main').addEventListener('scroll', e => { // seçim ekran
 function choice(c) { return picked || c.selected; }
 /** ARAM: sana gelen kartlar. Kapalı gelip sırayla açılır; dokununca seçilir. Üç kart gelirse sonuncusu LoL'ün "Lütuf" kartıdır. */
 let dealKey = '', dealAt = 0;
-const CARD_BACK = '<span class="face rear" aria-hidden="true"><svg viewBox="0 0 120 214"><rect x="9" y="9" width="102" height="196" rx="5"/><path d="M9 34L34 9M86 9l25 25M111 180l-25 25M34 205L9 180"/><path d="M60 34v28M60 152v28M52 48l8-8 8 8M52 166l8 8 8-8"/><path class="g" d="M60 66l34 41-34 41-34-41z"/><path class="c" d="M60 82l21 25-21 25-21-25z"/><path d="M60 82v50M39 107h42"/></svg></span>';
+const CARD_BACK = '<span class="dface drear" aria-hidden="true"><svg viewBox="0 0 120 214"><rect x="9" y="9" width="102" height="196" rx="5"/><path d="M9 34L34 9M86 9l25 25M111 180l-25 25M34 205L9 180"/><path d="M60 34v28M60 152v28M52 48l8-8 8 8M52 166l8 8 8-8"/><path class="g" d="M60 66l34 41-34 41-34-41z"/><path class="c" d="M60 82l21 25-21 25-21-25z"/><path d="M60 82v50M39 107h42"/></svg></span>';
 // LoL'ün kendi sembolü: rcp-fe-lol-champ-select, images/card-select/card-blessing-icon.svg
-const LUCK = '<span class="luck" role="img" aria-label="Lütuf"><svg viewBox="0 0 28 28"><defs><linearGradient id="luck" gradientUnits="userSpaceOnUse" x1="15.787" y1="5.200" x2="15.787" y2="22.800"><stop offset=".14" stop-color="#0BC8E1"/><stop offset=".877" stop-color="#3AF6FF"/></linearGradient></defs><path fill="url(#luck)" d="M15.5 9.5L18.5 12L16.5 14.5L14 22L11.5 14.5L9.5 12L12.5 9.5L14 6L15.5 9.5ZM9.5 15.5L11 19.5L7.5 17L6 13L9.5 15.5ZM20.5 17L17 19.5L18.5 15.5L22 13L20.5 17Z"/></svg></span>';
+const LUCK = '<span class="dluck" role="img" aria-label="Lütuf"><svg viewBox="0 0 28 28"><defs><linearGradient id="luck" gradientUnits="userSpaceOnUse" x1="15.787" y1="5.200" x2="15.787" y2="22.800"><stop offset=".14" stop-color="#0BC8E1"/><stop offset=".877" stop-color="#3AF6FF"/></linearGradient></defs><path fill="url(#luck)" d="M15.5 9.5L18.5 12L16.5 14.5L14 22L11.5 14.5L9.5 12L12.5 9.5L14 6L15.5 9.5ZM9.5 15.5L11 19.5L7.5 17L6 13L9.5 15.5ZM20.5 17L17 19.5L18.5 15.5L22 13L20.5 17Z"/></svg></span>';
 function dealt(c) {
   if (!c.cards.length) return empty('Kartların geliyor', '');
   const key = c.cards.join(), all = 1750 + c.cards.length * 140;
   if (key !== dealKey) { dealKey = key; dealAt = calm.matches ? -1e6 : performance.now(); if (dealAt > 0) setTimeout(render, all + 30); }
   const fresh = performance.now() - dealAt < all; // açılana dek dokunulmaz: kapalı karta basıp yanlış şampiyon kilitlenmesin
-  return `<div class="deal${locking ? ' wait' : ''}" data-k="deal">${c.cards.map((id, i) => `<button class="dcard${i === 2 ? ' lucky' : ''}${id === picked ? ' on' : ''}${fresh ? ' fresh' : ''}" data-k="d${id}" style="--i:${i}" data-deal="${id}" ${locking ? 'disabled' : ''}><span class="turn">${CARD_BACK}<span class="face front"><img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt=""><b>${esc(by.champ[id]?.name || 'Rastgele')}</b>${i === 2 ? LUCK : ''}</span></span></button>`).join('')}</div>`;
+  return `<div class="deal${locking ? ' wait' : ''}" data-k="deal">${c.cards.map((id, i) => `<button class="dcard${i === 2 ? ' lucky' : ''}${id === picked ? ' on' : ''}${fresh ? ' dfresh' : ''}" data-k="d${id}" style="--i:${i}" data-deal="${id}" ${locking ? 'disabled' : ''}><span class="dturn">${CARD_BACK}<span class="dface dfront"><img class="soft" src="${img(by.champ[id]?.squarePortraitPath)}" alt=""><img class="art" src="${splash(id)}" alt=""><b>${esc(by.champ[id]?.name || 'Rastgele')}</b>${i === 2 ? LUCK : ''}</span></span></button>`).join('')}</div>`;
 }
 /** ARAM: bilgisayarda yukarıda duran boştaki şampiyonlar, ortada eşit sıralar hâlinde. */
 function spare(c) {
@@ -1098,7 +1098,7 @@ document.body.addEventListener('click', async e => {
   if (d.lock !== undefined && c) return lockIn(c);
   if (d.native) return native({ cmd: d.native });
   if (d.bench) return act('bench', { id: +d.bench });
-  if (d.deal && c) { if (locking || b.classList.contains('fresh')) return; picked = +d.deal; await lockIn(c); if (!locking) { picked = 0; render(); } return; }
+  if (d.deal && c) { if (locking || b.classList.contains('dfresh')) return; picked = +d.deal; await lockIn(c); if (!locking) { picked = 0; render(); } return; }
   if (d.skin) {
     if (unpeeked && b.classList.contains('skin')) return; // balonu kapatan dokunuş kostümü değiştirmesin
     const close = peek === +d.skin;

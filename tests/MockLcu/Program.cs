@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 
 var dir = args[0]; var lockfile = args[1];
-const int port = 28999; const string pass = "mock-pass";
+int port = args.Length > 2 ? int.Parse(args[2]) : 28999; const string pass = "mock-pass";
 JsonNode F(string n) => JsonNode.Parse(File.ReadAllText(Path.Combine(dir, n)));
 JsonNode champs = F("cd-champion-summary.json"), perks = F("cd-perks.json"), spells = F("cd-summoner-spells.json");
 var styles = F("cd-perkstyles.json")["styles"];
